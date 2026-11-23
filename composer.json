@@ -1,7 +1,6 @@
 {
   "name": "drupal/needtome_ai_chat",
   "type": "drupal-module",
-  "version": "1.0.8",
   "description": "NeedToMe AI Chat integration for Drupal 10, 11, and 12.",
   "license": "GPL-2.0-or-later",
   "require": {
