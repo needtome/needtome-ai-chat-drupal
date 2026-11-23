@@ -36,6 +36,11 @@ use Symfony\Component\HttpFoundation\RequestStack;
 class DrupalHost extends AbstractHost {
 
   /**
+   * Maximum ID count passed to a database IN condition or entity load.
+   */
+  private const ID_BATCH_SIZE = 100;
+
+  /**
    * The adapter's key-value storage wrapper.
    *
    * @var \Drupal\needtome_ai_chat\DrupalStorage
@@ -301,64 +306,66 @@ class DrupalHost extends AbstractHost {
     $anonymous = User::getAnonymousUser();
     $converter = new HtmlToText();
     $count = 0;
-    $nids = $query->execute();
+    $nids = array_values($query->execute());
     $siteHome = $this->siteHome();
     $aliases = $this->pathAliasMarkers(array_map('intval', $nids));
-    foreach ($storage->loadMultiple($nids) as $node) {
-      $translations = [];
-      foreach ($node->getTranslationLanguages() as $langcode => $language) {
-        if (!$node->hasTranslation($langcode)) {
-          continue;
-        }
-        $translation = $node->getTranslation($langcode);
-        if (!$translation->isPublished() || !$translation->access('view', $anonymous)) {
-          continue;
-        }
-        try {
-          $translations[$langcode] = self::absolutePageUrl($siteHome, $aliases[(int) $node->id()][$langcode] ?? '/node/' . $node->id());
-        }
-        catch (\Throwable) {
-          $this->exportFailed('pages', 'node:' . $node->id() . ':' . $langcode, 'url_failed');
-          continue;
-        }
-      }
-      foreach ($translations as $langcode => $url) {
-        $translation = $node->getTranslation($langcode);
-        try {
-          $this->accountSwitcher->switchTo($anonymous);
+    foreach (self::idBatches($nids) as $nidBatch) {
+      foreach ($storage->loadMultiple($nidBatch) as $node) {
+        $translations = [];
+        foreach ($node->getTranslationLanguages() as $langcode => $language) {
+          if (!$node->hasTranslation($langcode)) {
+            continue;
+          }
+          $translation = $node->getTranslation($langcode);
+          if (!$translation->isPublished() || !$translation->access('view', $anonymous)) {
+            continue;
+          }
           try {
-            $render = $this->entityTypeManager->getViewBuilder('node')->view($translation, 'full', $langcode);
-            $html = (string) $this->renderer->renderInIsolation($render);
+            $translations[$langcode] = self::absolutePageUrl($siteHome, $aliases[(int) $node->id()][$langcode] ?? '/node/' . $node->id());
           }
-          finally {
-            $this->accountSwitcher->switchBack();
-          }
-          if ($converter->isNoIndex($html)) {
-            $this->exportOmitted('pages', 'node:' . $node->id() . ':' . $langcode);
+          catch (\Throwable) {
+            $this->exportFailed('pages', 'node:' . $node->id() . ':' . $langcode, 'url_failed');
             continue;
           }
-          $converted = $converter->convert($html);
-          $content = trim((string) ($converted['content'] ?? ''));
-          if ($content === '') {
-            $this->exportOmitted('pages', 'node:' . $node->id() . ':' . $langcode);
-            continue;
-          }
-          yield self::pageDocument(
-            (string) $translation->id(),
-            $langcode,
-            $url,
-            (string) $translation->label(),
-            (int) $translation->getChangedTime(),
-            $content,
-            $translations,
-          );
-          $count++;
         }
-        catch (\Throwable) {
-          // A rendering exception skips this translation without stopping
-          // the queue. The walk is then incomplete, so the existing document
-          // on kra.name stays.
-          $this->exportFailed('pages', 'node:' . $node->id() . ':' . $langcode, 'render_failed');
+        foreach ($translations as $langcode => $url) {
+          $translation = $node->getTranslation($langcode);
+          try {
+            $this->accountSwitcher->switchTo($anonymous);
+            try {
+              $render = $this->entityTypeManager->getViewBuilder('node')->view($translation, 'full', $langcode);
+              $html = (string) $this->renderer->renderInIsolation($render);
+            }
+            finally {
+              $this->accountSwitcher->switchBack();
+            }
+            if ($converter->isNoIndex($html)) {
+              $this->exportOmitted('pages', 'node:' . $node->id() . ':' . $langcode);
+              continue;
+            }
+            $converted = $converter->convert($html);
+            $content = trim((string) ($converted['content'] ?? ''));
+            if ($content === '') {
+              $this->exportOmitted('pages', 'node:' . $node->id() . ':' . $langcode);
+              continue;
+            }
+            yield self::pageDocument(
+              (string) $translation->id(),
+              $langcode,
+              $url,
+              (string) $translation->label(),
+              (int) $translation->getChangedTime(),
+              $content,
+              $translations,
+            );
+            $count++;
+          }
+          catch (\Throwable) {
+            // A rendering exception skips this translation without stopping
+            // the queue. The walk is then incomplete, so the existing document
+            // on kra.name stays.
+            $this->exportFailed('pages', 'node:' . $node->id() . ':' . $langcode, 'render_failed');
+          }
         }
       }
     }
@@ -393,13 +400,16 @@ class DrupalHost extends AbstractHost {
 
     try {
       $database = $this->database;
-      $query = $database->select('node_field_data', 'n')
-        ->fields('n', ['nid', 'langcode', 'title', 'changed', 'status', 'type', 'vid', 'default_langcode'])
-        ->condition('nid', $nids, 'IN')->condition('status', 1)->orderBy('nid')->orderBy('langcode');
-      if ($bundles) {
-        $query->condition('type', $bundles, 'IN');
+      $records = [];
+      foreach (self::idBatches($nids) as $nidBatch) {
+        $query = $database->select('node_field_data', 'n')
+          ->fields('n', ['nid', 'langcode', 'title', 'changed', 'status', 'type', 'vid', 'default_langcode'])
+          ->condition('nid', $nidBatch, 'IN')->condition('status', 1)->orderBy('nid')->orderBy('langcode');
+        if ($bundles) {
+          $query->condition('type', $bundles, 'IN');
+        }
+        $records = array_merge($records, $this->fetchAssociativeRows($query->execute()));
       }
-      $records = $this->fetchAssociativeRows($query->execute());
     }
     catch (\Throwable) {
       $this->exportFailed('pages', 'query', 'query_failed');
@@ -442,28 +452,39 @@ class DrupalHost extends AbstractHost {
     }
     $nids = array_keys($requested);
     try {
-      $records = $this->database->select('node_field_data', 'n')
-        ->fields('n', ['nid', 'langcode', 'title', 'changed', 'status', 'type'])
-        ->condition('nid', $nids, 'IN')->condition('status', 1)->orderBy('nid')->orderBy('langcode')
-        ->execute();
-      $records = $this->fetchAssociativeRows($records);
+      $records = [];
+      foreach (self::idBatches($nids) as $nidBatch) {
+        $query = $this->database->select('node_field_data', 'n')
+          ->fields('n', ['nid', 'langcode', 'title', 'changed', 'status', 'type'])
+          ->condition('nid', $nidBatch, 'IN')->condition('status', 1)->orderBy('nid')->orderBy('langcode');
+        $records = array_merge($records, $this->fetchAssociativeRows($query->execute()));
+      }
     }
     catch (\Throwable) {
       $this->exportFailed('pages', 'query', 'query_failed');
       return [];
     }
-    $nodes = $this->entityTypeManager->getStorage('node')->loadMultiple($nids);
+    $nodeStorage = $this->entityTypeManager->getStorage('node');
+    $nodes = [];
+    foreach (self::idBatches($nids) as $nidBatch) {
+      $nodes += $nodeStorage->loadMultiple($nidBatch);
+    }
+    $recordsByNid = [];
+    foreach ($records as $record) {
+      $recordsByNid[(int) $record['nid']][] = $record;
+    }
     $anonymous = User::getAnonymousUser();
     $converter = new HtmlToText();
     $documents = [];
     $aliases = $this->pathAliasMarkers($nids);
     $siteHome = $this->siteHome();
     $resolved = [];
-    foreach ($nodes as $node) {
-      foreach ($records as $record) {
-        if ((int) $record['nid'] !== (int) $node->id()) {
-          continue;
-        }
+    foreach ($nids as $nid) {
+      $node = $nodes[$nid] ?? NULL;
+      if (!$node) {
+        continue;
+      }
+      foreach ($recordsByNid[(int) $nid] ?? [] as $record) {
         $langcode = (string) $record['langcode'];
         if (empty($requested[(int) $node->id()][$langcode]) || !$node->hasTranslation($langcode)) {
           continue;
@@ -555,10 +576,13 @@ class DrupalHost extends AbstractHost {
       return [];
     }
     $paths = array_map(static fn ($nid) => '/node/' . (int) $nid, $nids);
-    $records = $this->database->select('path_alias', 'p')
-      ->fields('p', ['path', 'langcode', 'alias', 'status', 'id'])
-      ->condition('path', $paths, 'IN')->condition('status', 1)->orderBy('id')->execute();
-    $records = $this->fetchAssociativeRows($records);
+    $records = [];
+    foreach (self::idBatches($paths) as $pathBatch) {
+      $query = $this->database->select('path_alias', 'p')
+        ->fields('p', ['path', 'langcode', 'alias', 'status', 'id'])
+        ->condition('path', $pathBatch, 'IN')->condition('status', 1)->orderBy('id');
+      $records = array_merge($records, $this->fetchAssociativeRows($query->execute()));
+    }
     $aliases = [];
     foreach ($records as $record) {
       if (preg_match('#^/node/(\d+)$#', (string) $record['path'], $match)) {
@@ -592,12 +616,15 @@ class DrupalHost extends AbstractHost {
           unset($item);
           continue;
         }
-        $query = $database->select($columns['table'], 'r')->fields('r', ['entity_id', 'langcode'])->condition('entity_id', $nids, 'IN')->orderBy('entity_id')->orderBy('delta');
-        $query->addField('r', $columns['target_id'], 'target_id');
-        if ($columns['target_revision_id'] !== NULL && $database->schema()->fieldExists($columns['table'], $columns['target_revision_id'])) {
-          $query->addField('r', $columns['target_revision_id'], 'target_revision_id');
+        $rows = [];
+        foreach (self::idBatches($nids) as $nidBatch) {
+          $query = $database->select($columns['table'], 'r')->fields('r', ['entity_id', 'langcode'])->condition('entity_id', $nidBatch, 'IN')->orderBy('entity_id')->orderBy('delta');
+          $query->addField('r', $columns['target_id'], 'target_id');
+          if ($columns['target_revision_id'] !== NULL && $database->schema()->fieldExists($columns['table'], $columns['target_revision_id'])) {
+            $query->addField('r', $columns['target_revision_id'], 'target_revision_id');
+          }
+          $rows = array_merge($rows, $this->fetchAssociativeRows($query->execute()));
         }
-        $rows = $this->fetchAssociativeRows($query->execute());
         $targetType = (string) $definition->getSetting('target_type');
         $entityType = $this->entityTypeManager->getDefinition($targetType, FALSE);
         $baseTable = $entityType ? $entityType->getDataTable() ?: $entityType->getBaseTable() : NULL;
@@ -688,88 +715,107 @@ class DrupalHost extends AbstractHost {
     }
     try {
       $storage = $this->entityTypeManager->getStorage('commerce_product');
-      $query = $storage->getQuery()->accessCheck(FALSE)->condition('status', 1)->sort('product_id');
-      $ids = array_values($query->execute());
-      if (!$ids) {
-        return [];
-      }
-
       $anonymous = User::getAnonymousUser();
-      $loadedProducts = $storage->loadMultiple($ids);
-      $ids = array_values(array_filter($ids, static fn ($id) => isset($loadedProducts[$id]) && self::anonymousCanView($loadedProducts[$id], $anonymous)));
-      if (!$ids) {
-        return [];
-      }
-
       $database = $this->database;
-      $productRows = $database->select('commerce_product_field_data', 'p')
-        ->fields('p', ['product_id', 'langcode', 'title', 'changed', 'status', 'type', 'default_langcode'])
-        ->condition('product_id', $ids, 'IN')->condition('status', 1)->condition('default_langcode', 1)->orderBy('product_id')->orderBy('langcode')
-        ->execute();
-      $productRows = $this->fetchAssociativeRows($productRows);
-      $links = $database->select('commerce_product__variations', 'v')
-        ->fields('v', ['entity_id', 'langcode', 'delta', 'variations_target_id'])
-        ->condition('entity_id', $ids, 'IN')->orderBy('entity_id')->orderBy('delta')->execute();
-      $links = $this->fetchAssociativeRows($links);
-      $defaultLanguages = [];
-      foreach ($productRows as $row) {
-        $defaultLanguages[(int) $row['product_id']] = (string) $row['langcode'];
-      }
-      $links = array_values(array_filter($links, static fn ($link) => ($defaultLanguages[(int) $link['entity_id']] ?? NULL) === (string) $link['langcode']));
-      $variationIds = array_values(array_unique(array_map(static fn ($row) => (int) $row['variations_target_id'], $links)));
-      $variations = [];
-      if ($variationIds) {
-        $variationEntities = $this->entityTypeManager->getStorage('commerce_product_variation')->loadMultiple($variationIds);
-        $variationRows = $database->select('commerce_product_variation_field_data', 'v')
-          ->fields('v', ['variation_id', 'sku', 'price_number', 'price_currency_code', 'status', 'changed'])
-          ->condition('variation_id', $variationIds, 'IN')->orderBy('variation_id')->execute();
-        $variationRows = $this->fetchAssociativeRows($variationRows);
-        foreach ($variationRows as $row) {
-          $variation = $variationEntities[(int) $row['variation_id']] ?? NULL;
-          if ((int) ($row['status'] ?? 0) !== 1 || !self::anonymousCanView($variation, $anonymous)) {
+      $lastId = NULL;
+      while (TRUE) {
+        $query = $storage->getQuery()->accessCheck(FALSE)->condition('status', 1)->sort('product_id');
+        if ($lastId !== NULL) {
+          $query->condition('product_id', $lastId, '>');
+        }
+        $query->range(0, self::ID_BATCH_SIZE);
+        $ids = array_values($query->execute());
+        $batchCount = count($ids);
+        if (!$batchCount) {
+          return;
+        }
+        $lastId = end($ids);
+
+        $loadedProducts = $storage->loadMultiple($ids);
+        $publicLanguages = [];
+        $defaultLanguages = [];
+        foreach ($ids as $id) {
+          $product = $loadedProducts[$id] ?? NULL;
+          if (!$product instanceof ContentEntityInterface || !method_exists($product, 'getVariations') || !self::anonymousCanView($product, $anonymous)) {
             continue;
           }
-          $variations[(int) $row['variation_id']] = $row;
+          $defaultLangcode = (string) $product->getUntranslated()->language()->getId();
+          $translations = self::publicProductTranslations($product, $defaultLangcode, $anonymous);
+          if (!$translations) {
+            continue;
+          }
+          $publicLanguages[(int) $id] = array_fill_keys(array_keys($translations), TRUE);
+          $defaultLanguages[(int) $id] = $defaultLangcode;
+        }
+        if (!$publicLanguages) {
+          if ($batchCount < self::ID_BATCH_SIZE) {
+            return;
+          }
+          continue;
+        }
+        $ids = array_values(array_filter($ids, static fn ($id) => isset($publicLanguages[(int) $id])));
+
+        $productRows = [];
+        foreach (self::idBatches($ids) as $idBatch) {
+          $query = $database->select('commerce_product_field_data', 'p')
+            ->fields('p', ['product_id', 'langcode', 'title', 'changed', 'status', 'type', 'default_langcode'])
+            ->condition('product_id', $idBatch, 'IN')->condition('status', 1)->orderBy('product_id')->orderBy('langcode');
+          $productRows = array_merge($productRows, $this->fetchAssociativeRows($query->execute()));
+        }
+        $links = [];
+        foreach (self::idBatches($ids) as $idBatch) {
+          $query = $database->select('commerce_product__variations', 'v')
+            ->fields('v', ['entity_id', 'langcode', 'delta', 'variations_target_id'])
+            ->condition('entity_id', $idBatch, 'IN')->orderBy('entity_id')->orderBy('delta');
+          $links = array_merge($links, $this->fetchAssociativeRows($query->execute()));
+        }
+        $links = array_values(array_filter($links, static fn ($link) => ($defaultLanguages[(int) $link['entity_id']] ?? NULL) === (string) $link['langcode']));
+        $variationIds = array_values(array_unique(array_map(static fn ($row) => (int) $row['variations_target_id'], $links)));
+        $variations = $this->productVariationMarkers($variationIds, $anonymous);
+        $byProduct = [];
+        foreach ($links as $link) {
+          $variationId = (int) $link['variations_target_id'];
+          $byProduct[(int) $link['entity_id']][] = $variations[$variationId] ?? [
+            'variation_id' => $variationId,
+            'missing' => TRUE,
+          ];
+        }
+        $aliases = $this->productPathAliasMarkers($ids);
+        $references = $this->productReferenceMarkers($ids);
+        foreach ($productRows as $row) {
+          $productId = (int) $row['product_id'];
+          $langcode = (string) $row['langcode'];
+          if (empty($publicLanguages[$productId][$langcode])) {
+            continue;
+          }
+          $externalId = self::productDocumentId((string) $productId, $langcode, $defaultLanguages[$productId]);
+          $markerRow = [
+            'id' => $externalId,
+            'langcode' => $langcode,
+            'title' => (string) $row['title'],
+            'changed' => (int) $row['changed'],
+            'status' => (int) $row['status'],
+            'type' => (string) $row['type'],
+            'default_langcode' => (int) $row['default_langcode'],
+            'alias' => $aliases[$productId][$langcode] ?? '/product/' . $productId,
+            'references' => $references[$productId]['values'] ?? [],
+            'variations' => $byProduct[$productId] ?? [],
+          ];
+          $marker = !empty($references[$productId]['trustworthy']) ? self::productMarker($markerRow) : NULL;
+          yield [
+            'id' => $externalId,
+            'marker' => $marker,
+            'variation_ids' => array_map(static fn ($variation) => (string) $variation['variation_id'], $markerRow['variations']),
+          ];
+        }
+        if ($batchCount < self::ID_BATCH_SIZE) {
+          return;
         }
       }
-      $byProduct = [];
-      foreach ($links as $link) {
-        $variationId = (int) $link['variations_target_id'];
-        $row = $variations[$variationId] ?? ['variation_id' => $variationId, 'missing' => TRUE];
-        $byProduct[(int) $link['entity_id']][] = $row;
-      }
-      $aliases = $this->productPathAliasMarkers($ids);
-      $references = $this->productReferenceMarkers($ids);
-      $result = [];
-      foreach ($productRows as $row) {
-        $productId = (int) $row['product_id'];
-        $row['variations'] = $byProduct[$productId] ?? [];
-        $result[$productId] = $result[$productId] ?? [
-          'id' => (string) $productId,
-          'variations' => [],
-          'aliases' => $aliases[$productId] ?? [],
-          'references' => $references[$productId]['values'] ?? [],
-          'references_trustworthy' => $references[$productId]['trustworthy'] ?? TRUE,
-        ];
-        $result[$productId]['languages'][(string) $row['langcode']] = [
-          'langcode' => (string) $row['langcode'],
-          'title' => (string) $row['title'],
-          'changed' => (int) $row['changed'],
-          'status' => (int) $row['status'],
-          'type' => (string) $row['type'],
-          'default_langcode' => (int) $row['default_langcode'],
-        ];
-        $result[$productId]['variations'] = $row['variations'];
-      }
-      foreach ($result as $productId => $row) {
-        $result[$productId]['marker'] = !empty($row['references_trustworthy']) ? self::productMarker($row) : NULL;
-        $result[$productId]['variation_ids'] = array_map(static fn ($variation) => (string) $variation['variation_id'], $row['variations']);
-      }
-      return array_values($result);
     }
     catch (\Throwable) {
       $this->exportFailed('products', 'query', 'query_failed');
-      return [];
+      return;
     }
   }
 
@@ -777,7 +823,7 @@ class DrupalHost extends AbstractHost {
    * Exports selected Commerce products.
    */
   public function productDocumentsByIds(array $ids): iterable {
-    return $this->productRowsForIds(count($ids), array_map('intval', $ids));
+    return $this->productRowsForIds(count($ids), $ids);
   }
 
   /**
@@ -796,10 +842,13 @@ class DrupalHost extends AbstractHost {
       return [];
     }
     $paths = array_map(static fn ($id) => '/product/' . (int) $id, $productIds);
-    $records = $database->select('path_alias', 'p')
-      ->fields('p', ['path', 'langcode', 'alias', 'status', 'id'])
-      ->condition('path', $paths, 'IN')->condition('status', 1)->orderBy('id')->execute();
-    $records = $this->fetchAssociativeRows($records);
+    $records = [];
+    foreach (self::idBatches($paths) as $pathBatch) {
+      $query = $database->select('path_alias', 'p')
+        ->fields('p', ['path', 'langcode', 'alias', 'status', 'id'])
+        ->condition('path', $pathBatch, 'IN')->condition('status', 1)->orderBy('id');
+      $records = array_merge($records, $this->fetchAssociativeRows($query->execute()));
+    }
     $aliases = [];
     foreach ($records as $record) {
       if (preg_match('#^/product/(\d+)$#', (string) $record['path'], $match)) {
@@ -842,12 +891,15 @@ class DrupalHost extends AbstractHost {
           unset($item);
           continue;
         }
-        $query = $database->select($columns['table'], 'r')->fields('r', ['entity_id', 'langcode'])->condition('entity_id', $productIds, 'IN')->orderBy('entity_id')->orderBy('delta');
-        $query->addField('r', $columns['target_id'], 'target_id');
-        if ($columns['target_revision_id'] !== NULL && $database->schema()->fieldExists($columns['table'], $columns['target_revision_id'])) {
-          $query->addField('r', $columns['target_revision_id'], 'target_revision_id');
+        $rows = [];
+        foreach (self::idBatches($productIds) as $productIdBatch) {
+          $query = $database->select($columns['table'], 'r')->fields('r', ['entity_id', 'langcode'])->condition('entity_id', $productIdBatch, 'IN')->orderBy('entity_id')->orderBy('delta');
+          $query->addField('r', $columns['target_id'], 'target_id');
+          if ($columns['target_revision_id'] !== NULL && $database->schema()->fieldExists($columns['table'], $columns['target_revision_id'])) {
+            $query->addField('r', $columns['target_revision_id'], 'target_revision_id');
+          }
+          $rows = array_merge($rows, $this->fetchAssociativeRows($query->execute()));
         }
-        $rows = $this->fetchAssociativeRows($query->execute());
         $targetType = (string) $definition->getSetting('target_type');
         $entityType = $this->entityTypeManager->getDefinition($targetType, FALSE);
         $baseTable = $entityType ? ($entityType->getDataTable() ?: $entityType->getBaseTable()) : NULL;
@@ -880,6 +932,32 @@ class DrupalHost extends AbstractHost {
   }
 
   /**
+   * Builds marker rows for published, anonymously viewable Commerce variations.
+   */
+  private function productVariationMarkers(array $variationIds, $anonymous): array {
+    if (!$variationIds) {
+      return [];
+    }
+    $storage = $this->entityTypeManager->getStorage('commerce_product_variation');
+    $result = [];
+    foreach (self::idBatches(array_values(array_unique($variationIds))) as $variationIdBatch) {
+      $entities = $storage->loadMultiple($variationIdBatch);
+      $query = $this->database->select('commerce_product_variation_field_data', 'v')
+        ->fields('v', ['variation_id', 'sku', 'price_number', 'price_currency_code', 'status', 'changed'])
+        ->condition('variation_id', $variationIdBatch, 'IN')->orderBy('variation_id');
+      foreach ($this->fetchAssociativeRows($query->execute()) as $row) {
+        $variationId = (int) $row['variation_id'];
+        $variation = $entities[$variationId] ?? NULL;
+        if ((int) ($row['status'] ?? 0) !== 1 || !self::anonymousCanView($variation, $anonymous)) {
+          continue;
+        }
+        $result[$variationId] = $row;
+      }
+    }
+    return $result;
+  }
+
+  /**
    * Loads published Commerce products for synchronization.
    */
   public function productRows(int $cap): iterable {
@@ -894,77 +972,171 @@ class DrupalHost extends AbstractHost {
       $this->exportBegin('products');
     }
     if (!$this->productsAvailable() || $cap < 1) {
-      return [];
+      return;
     }
     $storage = $this->entityTypeManager->getStorage('commerce_product');
-    $query = $storage->getQuery()->accessCheck(FALSE)->condition('status', 1)->sort('product_id');
-    if ($filterIds) {
-      $query->condition('product_id', $filterIds, 'IN');
-    }
-    $ids = $query->range(0, $cap)->execute();
-    $rows = [];
-    $converter = new HtmlToText();
     $anonymous = User::getAnonymousUser();
-    foreach ($storage->loadMultiple($ids) as $product) {
-      if (!$product instanceof ContentEntityInterface || !method_exists($product, 'getVariations')) {
-        continue;
+    $converter = new HtmlToText();
+    $requestedOrder = [];
+    if ($filterIds) {
+      $seen = [];
+      foreach ($filterIds as $filterId) {
+        $externalId = (string) $filterId;
+        $parts = self::parseProductDocumentId($externalId);
+        if ($parts === NULL) {
+          $this->exportOmitted('products', $externalId);
+          continue;
+        }
+        if (isset($seen[$externalId])) {
+          continue;
+        }
+        $seen[$externalId] = TRUE;
+        $requestedOrder[] = $externalId;
       }
-      if (!self::anonymousCanView($product, $anonymous)) {
-        $this->exportOmitted('products', (string) $product->id());
-        continue;
+      if (!$requestedOrder) {
+        return;
       }
-      $defaultLangcode = (string) $product->getUntranslated()->language()->getId();
-      foreach ($product->getTranslationLanguages() as $langcode => $language) {
-        if (!self::productLanguageSelected((string) $langcode, $defaultLangcode)) {
-          continue;
-        }
-        if (!$product->hasTranslation($langcode)) {
-          continue;
-        }
-        $translation = $product->getTranslation($langcode);
-        if (!$translation instanceof EntityChangedInterface || !method_exists($translation, 'getVariations')) {
-          continue;
-        }
-        if ((method_exists($translation, 'isPublished') && !$translation->isPublished()) || !self::anonymousCanView($translation, $anonymous)) {
-          continue;
-        }
-        $variations = [];
-        foreach ($translation->getVariations() as $variation) {
-          if ((method_exists($variation, 'isPublished') && !$variation->isPublished()) || !self::anonymousCanView($variation, $anonymous)) {
-            continue;
+
+      // Build and yield selected documents in bounded chunks. This retains the
+      // caller's order without keeping the whole catalog's document bodies in
+      // memory while still batching entity queries and loads.
+      foreach (array_chunk($requestedOrder, self::ID_BATCH_SIZE) as $requestedIdBatch) {
+        $requestedBatchByProduct = [];
+        foreach ($requestedIdBatch as $externalId) {
+          $parts = self::parseProductDocumentId($externalId);
+          if ($parts !== NULL) {
+            $requestedBatchByProduct[(string) $parts['product_id']][] = [
+              'id' => $externalId,
+              'langcode' => $parts['langcode'],
+            ];
           }
-          $variations[] = self::variationRow($variation);
         }
-        $body = self::fieldText($translation, ['body', 'description']);
-        $converted = $body !== '' ? $converter->convert($body) : ['content' => ''];
-        $title = (string) $translation->label();
-        $url = '';
-        try {
-          $url = $translation->toUrl('canonical', ['absolute' => TRUE])->toString();
+        $documentsById = [];
+        foreach ($this->commerceProductIdBatches($storage, array_keys($requestedBatchByProduct)) as $productIdBatch) {
+          $products = $storage->loadMultiple($productIdBatch);
+          foreach ($productIdBatch as $productId) {
+            $product = $products[$productId] ?? NULL;
+            if (!$product instanceof ContentEntityInterface || !method_exists($product, 'getVariations') || !self::anonymousCanView($product, $anonymous)) {
+              continue;
+            }
+            $defaultLangcode = (string) $product->getUntranslated()->language()->getId();
+            $translations = self::publicProductTranslations($product, $defaultLangcode, $anonymous);
+            foreach ($requestedBatchByProduct[(string) $productId] ?? [] as $item) {
+              $langcode = $item['langcode'] ?? $defaultLangcode;
+              if (!isset($translations[$langcode]) || self::productDocumentId((string) $productId, $langcode, $defaultLangcode) !== $item['id']) {
+                continue;
+              }
+              $documentsById[$item['id']] = $this->productDocumentForTranslation($translations[$langcode], $item['id'], $langcode, $converter, $anonymous);
+            }
+          }
         }
-        catch (\Throwable) {
+        foreach ($requestedIdBatch as $externalId) {
+          if (isset($documentsById[$externalId])) {
+            yield $documentsById[$externalId];
+          }
+          else {
+            $this->exportOmitted('products', $externalId);
+          }
         }
-        $rows[] = self::productDocument([
-          'id' => (string) $translation->id(),
-          'title' => $title,
-          'url' => $url,
-          'lang' => $langcode,
-          'price' => $variations[0]['price'] ?? NULL,
-          'currency' => $variations[0]['currency'] ?? NULL,
-          'sku' => $variations[0]['sku'] ?? NULL,
-          'short_text' => self::fieldText($translation, ['summary', 'field_summary']),
-          'description' => (string) ($converted['content'] ?? ''),
-          'modified_at' => gmdate('c', (int) $translation->getChangedTime()),
-          'variations' => $variations,
-          'categories' => self::taxonomyLabels($translation, 'category'),
-          'tags' => self::taxonomyLabels($translation, 'tag'),
-        ]);
-        if (count($rows) >= $cap) {
-          return $rows;
+      }
+      return;
+    }
+    $documentCount = 0;
+    foreach ($this->commerceProductIdBatches($storage, []) as $productIdBatch) {
+      $products = $storage->loadMultiple($productIdBatch);
+      foreach ($productIdBatch as $productId) {
+        $product = $products[$productId] ?? NULL;
+        if (!$product instanceof ContentEntityInterface || !method_exists($product, 'getVariations')) {
+          continue;
+        }
+        $productId = (string) $product->id();
+        if (!self::anonymousCanView($product, $anonymous)) {
+          $this->exportOmitted('products', $productId);
+          continue;
+        }
+        $defaultLangcode = (string) $product->getUntranslated()->language()->getId();
+        $translations = self::publicProductTranslations($product, $defaultLangcode, $anonymous);
+        $langcodes = array_keys($translations);
+        sort($langcodes, SORT_STRING);
+        foreach ($langcodes as $langcode) {
+          $externalId = self::productDocumentId($productId, $langcode, $defaultLangcode);
+          yield $this->productDocumentForTranslation($translations[$langcode], $externalId, $langcode, $converter, $anonymous);
+          if (++$documentCount >= $cap) {
+            return;
+          }
         }
       }
     }
-    return $rows;
+  }
+
+  /**
+   * Returns published Commerce product IDs in bounded query batches.
+   */
+  private function commerceProductIdBatches($storage, array $filterIds): iterable {
+    if ($filterIds) {
+      foreach (self::idBatches($filterIds) as $filterBatch) {
+        $query = $storage->getQuery()->accessCheck(FALSE)->condition('status', 1)->condition('product_id', $filterBatch, 'IN')->sort('product_id');
+        $published = array_fill_keys(array_map('strval', array_values($query->execute())), TRUE);
+        $ordered = array_values(array_filter($filterBatch, static fn ($id) => isset($published[(string) $id])));
+        if ($ordered) {
+          yield $ordered;
+        }
+      }
+      return;
+    }
+    $lastId = NULL;
+    while (TRUE) {
+      $query = $storage->getQuery()->accessCheck(FALSE)->condition('status', 1)->sort('product_id');
+      if ($lastId !== NULL) {
+        $query->condition('product_id', $lastId, '>');
+      }
+      $query->range(0, self::ID_BATCH_SIZE);
+      $ids = array_values($query->execute());
+      if (!$ids) {
+        return;
+      }
+      yield $ids;
+      $lastId = end($ids);
+      if (count($ids) < self::ID_BATCH_SIZE) {
+        return;
+      }
+    }
+  }
+
+  /**
+   * Builds a product document from one already checked language translation.
+   */
+  private function productDocumentForTranslation($translation, string $externalId, string $langcode, HtmlToText $converter, $anonymous): array {
+    $variations = [];
+    foreach ($translation->getVariations() as $variation) {
+      if ((method_exists($variation, 'isPublished') && !$variation->isPublished()) || !self::anonymousCanView($variation, $anonymous)) {
+        continue;
+      }
+      $variations[] = self::variationRow($variation);
+    }
+    $body = self::fieldText($translation, ['body', 'description']);
+    $converted = $body !== '' ? $converter->convert($body) : ['content' => ''];
+    $url = '';
+    try {
+      $url = $translation->toUrl('canonical', ['absolute' => TRUE])->toString();
+    }
+    catch (\Throwable) {
+    }
+    return self::productDocument([
+      'id' => $externalId,
+      'title' => (string) $translation->label(),
+      'url' => $url,
+      'lang' => $langcode,
+      'price' => $variations[0]['price'] ?? NULL,
+      'currency' => $variations[0]['currency'] ?? NULL,
+      'sku' => $variations[0]['sku'] ?? NULL,
+      'short_text' => self::fieldText($translation, ['summary', 'field_summary']),
+      'description' => (string) ($converted['content'] ?? ''),
+      'modified_at' => gmdate('c', (int) $translation->getChangedTime()),
+      'variations' => $variations,
+      'categories' => self::taxonomyLabels($translation, 'category'),
+      'tags' => self::taxonomyLabels($translation, 'tag'),
+    ]);
   }
 
   /**
@@ -1006,9 +1178,53 @@ class DrupalHost extends AbstractHost {
   }
 
   /**
-   * Checks whether an entity belongs to the configured default language. */
+   * Returns the unique catalog ID for one Drupal Commerce language version.
+   */
+  public static function productDocumentId(string $productId, string $langcode, string $defaultLangcode): string {
+    return $langcode === $defaultLangcode ? $productId : $productId . ':' . $langcode;
+  }
+
+  /**
+   * Parses a catalog product ID into an entity and optional language.
+   */
+  private static function parseProductDocumentId(string $externalId): ?array {
+    if (!preg_match('/^(\d+)(?::([A-Za-z0-9_-]+))?$/D', $externalId, $matches)) {
+      return NULL;
+    }
+    return [
+      'product_id' => (int) $matches[1],
+      'langcode' => $matches[2] ?? NULL,
+    ];
+  }
+
+  /**
+   * Returns published, anonymously viewable product translations.
+   */
+  private static function publicProductTranslations($product, string $defaultLangcode, $anonymous): array {
+    $translations = [];
+    foreach ($product->getTranslationLanguages() as $langcode => $language) {
+      $langcode = (string) $langcode;
+      if (!self::productLanguageSelected($langcode, $defaultLangcode) || !$product->hasTranslation($langcode)) {
+        continue;
+      }
+      $translation = $product->getTranslation($langcode);
+      if (!$translation instanceof EntityChangedInterface || !method_exists($translation, 'getVariations')) {
+        continue;
+      }
+      if ((method_exists($translation, 'isPublished') && !$translation->isPublished()) || !self::anonymousCanView($translation, $anonymous)) {
+        continue;
+      }
+      $translations[$langcode] = $translation;
+    }
+    return $translations;
+  }
+
+  /**
+   * Checks whether a product language has a supported unique catalog ID.
+   */
   public static function productLanguageSelected(string $langcode, string $defaultLangcode): bool {
-    return $langcode !== '' && $langcode === $defaultLangcode;
+    $pattern = '/^[A-Za-z0-9_-]+$/D';
+    return preg_match($pattern, $langcode) === 1 && preg_match($pattern, $defaultLangcode) === 1;
   }
 
   /**
@@ -1082,6 +1298,16 @@ class DrupalHost extends AbstractHost {
    */
   private function fetchAssociativeRows(StatementInterface $statement): array {
     return array_map(static fn ($row): array => (array) $row, $statement->fetchAll());
+  }
+
+  /**
+   * Splits identifiers into bounded, order-preserving database batches.
+   */
+  private static function idBatches(array $ids): \Generator {
+    $count = count($ids);
+    for ($offset = 0; $offset < $count; $offset += self::ID_BATCH_SIZE) {
+      yield array_slice($ids, $offset, self::ID_BATCH_SIZE);
+    }
   }
 
   /**

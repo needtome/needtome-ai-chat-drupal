@@ -1,70 +1,89 @@
 # NeedToMe AI Chat for Drupal
 
-## Introduction
+NeedToMe AI Chat adds an AI consultant to your Drupal site. It answers visitors from the public pages and products you choose, and helps them send enquiries to your team by e-mail or Telegram.
 
-Connect a Drupal site to an AI Worker web chat and synchronize public content
-with its knowledge base. The module includes its administration interface and
-does not load executable administration code from a remote server.
+The module connects Drupal to a chat hosted at [kra.name](https://kra.name/), displays its widget, and synchronizes selected public Drupal content with the chat's knowledge base. You can connect an AI Worker account or use a chat's public key.
 
-For project information, visit the
-[Drupal.org project page](https://www.drupal.org/project/needtome_ai_chat) or
-report a problem in the
-[issue queue](https://www.drupal.org/project/issues/needtome_ai_chat).
+[Drupal.org project page](https://www.drupal.org/project/needtome_ai_chat) · [Issue queue](https://www.drupal.org/project/issues/needtome_ai_chat)
 
-## Requirements
+## Who it is for
 
-- Drupal 10.3, Drupal 11, or Drupal 12.
-- PHP 8.1 or newer, with cURL, JSON, DOM, and OpenSSL or sodium enabled.
-- Drush 12 or later for command-line knowledge synchronization (Drush 14 on
-  Drupal 12).
-- The Drupal Commerce Product module is optional and is only needed to sync
-  products.
+- Service teams that want to answer recurring questions from their public pages.
+- Drupal stores that want visitors to ask about products and send order or callback requests.
+- Multilingual sites that need answers based on their public translations.
 
-## Installation
+## What it can do
 
-Install with Composer:
+- Connect one or more chats through an AI Worker account or a public chat key.
+- Choose the widget's appearance, colours, position, loading behaviour, language, and the pages where it appears.
+- Set the consultant's greeting, suggested questions, and other chat text for supported languages.
+- Collect visitor contact details and deliver enquiries through the channels configured for the chat, including e-mail and Telegram.
+- Synchronize selected published Drupal content and public translations. Optional Drupal Commerce product synchronization is available when Commerce Product is installed.
+- Schedule synchronization through Drupal cron or run it from the admin screen or Drush. The bundled admin interface includes setup, knowledge, channel, and usage screens and loads no remote executable administration code.
+
+## How it works
+
+1. Create a chat at kra.name and allow your Drupal site's domain in that chat's settings.
+2. In Drupal, connect your kra.name account and select a chat, or enter that chat's public key.
+3. Choose the widget's appearance and page rules, configure greetings and lead delivery, then enable the widget.
+4. Choose which published content to synchronize. Page synchronization is enabled by default; Commerce product synchronization is optional and must be enabled separately.
+5. Drupal cron queues scheduled synchronization. You can also start a sync from the admin screen or use the Drush command shown below.
+
+## External service and data
+
+kra.name hosts the chat, knowledge base, conversations, and lead delivery. A visitor's browser loads the widget from kra.name and sends the site's address and the public chat key used to select the chat. Visitor messages and any contact details they provide are sent to kra.name so it can generate replies, keep the conversation, and deliver enquiries. If enabled for the chat, voice recordings or files are also sent to the service.
+
+Drupal sends the selected published translations that anonymous visitors can view. If Commerce synchronization is enabled, it also sends eligible public product translations. Unpublished or access-restricted content is excluded. Connecting an account sends the site address and administration requests to kra.name. OAuth uses PKCE; access and refresh tokens are encrypted with Drupal's site hash salt, and the account password is not stored in Drupal.
+
+Read the service's [terms](https://kra.name/offer/) and [privacy policy](https://kra.name/privacy/) for details about data handled by kra.name.
+
+## Free start and optional paid features
+
+The module is free software under the GNU General Public License, version 2 or any later version. A kra.name account is required to host the chat, knowledge base, and lead delivery; the service offers a free start. Service plans and optional features are managed for each chat at kra.name.
+
+## Frequently asked questions
+
+### Do I need a kra.name account?
+
+Yes. The chat, knowledge base, conversations, and lead delivery use the kra.name service. The module can also connect to a chat with its public key.
+
+### Is Drupal Commerce required?
+
+No. Commerce Product is needed only if you want to synchronize products.
+
+### What content is synchronized?
+
+The module synchronizes the published Drupal translations you select that anonymous visitors can view. It can also synchronize eligible public Commerce product translations when that option is enabled.
+
+### Where are visitor conversations stored?
+
+At kra.name, not in Drupal.
+
+### How can I run synchronization?
+
+Drupal cron queues scheduled checks. You can also use **Sync now** in the administration screen or run Drush commands.
+
+### Are all service features free?
+
+A free start is available. Service plans and optional features are managed per chat at kra.name.
+
+## Requirements and installation
+
+- Drupal 10.3 or Drupal 11.
+- PHP 8.1 or newer with cURL, JSON, DOM, and OpenSSL or sodium.
+- A kra.name account. Drupal Commerce Product is optional and is needed only for product synchronization.
+- Drush is optional and is needed only for command-line synchronization.
+
+From the Drupal site root, install and enable the module with Composer and Drush:
 
 ```sh
 composer require drupal/needtome_ai_chat
 drush en needtome_ai_chat -y
 ```
 
-You can also download the module ZIP and install it from **Extend → Install
-module**. Alternatively, extract the `needtome_ai_chat` directory into
-`web/modules/custom/needtome_ai_chat`, then enable it from **Extend** or with
-Drush. See Drupal's guide to
-[installing modules][drupal-module-guide] for other supported installation
-methods.
+You can also enable the module from **Extend**. Then open **Configuration → Web services → NeedToMe AI Chat**, connect the account or enter the public chat key, and select the chat.
 
-Build the local release archive from the repository root with
-`php integrations/drupal/build.php`. The script writes
-`integrations/drupal/dist/needtome_ai_chat-1.0.7.zip`.
-
-## Configuration
-
-Open **Configuration → Web services → NeedToMe AI Chat** and select
-**Connect**.
-Authorize the Drupal site in AI Worker. If the account has more than one chat,
-select the chat to use. The public widget remains disabled until an
-administrator enables **Show the chat on the site's public pages**.
-
-After Connect, the module links the only available chat automatically. If the account has multiple chats, choose one in the admin screen. The public widget stays disabled until the owner enables **Show the chat on the site's public pages** in the first settings step. Page sync is enabled by default; products are disabled until opted in and require `commerce_product`.
-
-The module settings form lets an administrator set:
-
-- **Site URL for Drush and cron** — optional. If unset, the module uses the origin saved on an admin page visit, then Drush's `--uri`; otherwise sync stops with a clear error.
-
-AI Worker requests use `https://kra.name/app` by default. Any previously saved `base` value is preserved and remains in use. To point a local or test installation at another endpoint, define `NEEDTOME_AI_CHAT_BASE_URL` in `sites/default/settings.php`, for example `define('NEEDTOME_AI_CHAT_BASE_URL', 'http://aimage.loc/app');`. A non-empty constant takes precedence over the saved value; no update removes the saved setting.
-
-## Knowledge synchronization
-
-The module provides the chat widget and knowledge sync only; CMS updates are handled through AI Worker tasks or a separate AI Admin module.
-
-The module exports published node translations that anonymous visitors can view. An empty bundle selection includes every content type. Each language version has a stable `node:{nid}:{langcode}` ID, its canonical absolute URL built from the configured site URL (also in cron/Drush), the full view rendered in that translation's language as the anonymous user, and links to the other available translations. All eligible translations and Commerce products are exported in API batches without a fixed item-count cap. The amount AI Worker can learn is limited by the chat's plan knowledge base.
-
-Daily runs compare cheap node metadata (changed time, revision, status, type, language, alias, translations, and changed times for referenced entities) before rendering nodes. Commerce product markers include product status and changed times, canonical aliases, reference changes where targets expose a changed field, and variation SKU, status, price, currency, and changed time. If a referenced target has no trustworthy changed field, that record is rendered on each ordinary pass. A translation that is intentionally excluded or renders no exportable body is removed only on a complete pass; render or URL errors make the walk incomplete. Weekly checks rebuild and hash-compare records; an unchanged rebuild sends no documents. Daily runs reconcile only when the exported ID set changes. The full entity renderer can still depend on render configuration, blocks, or extension output outside these markers, which is refreshed at the weekly check.
-
-The admin screen's **Sync now** action forces a full resend for the selected scope. Drush and cron are also available. The module synchronizes published Drupal content that anonymous visitors can view; page sync is enabled by default, and an empty content type selection includes all content types.
+To preview or run a synchronization from Drush:
 
 ```sh
 drush needtome_ai_chat:sync --dry-run
@@ -72,29 +91,10 @@ drush needtome_ai_chat:sync --dry-run --pages --products
 drush needtome_ai_chat:sync --force --pages
 ```
 
-Drupal cron enqueues scheduled synchronization. Set the optional **Site URL for
-Drush and cron** value if Drupal cannot infer the public site URL in a
-command-line run.
+## Demo
 
-## Security and privacy
+[drupal.kra.name](https://drupal.kra.name/)
 
-- The `administer needtome_ai_chat` permission controls the settings page and its same-origin API. Non-GET admin API requests require Drupal's CSRF header token.
-- OAuth uses PKCE and a one-time session state. Access and refresh tokens are encrypted with the Drupal site hash salt; refresh rotation uses Drupal's atomic lock backend.
-- The widget loader is served from this module and runs only after the owner enables the widget. Only published content accessible to the anonymous account is exported; inaccessible translations are omitted.
-- The optional Commerce adapter exports published products only after opt-in. Commerce is not required when product sync is disabled.
+## AI disclosure
 
-Uninstalling the module revokes the OAuth token where possible and removes its stored settings and queued work.
-
-Interface translations are provided through
-[localize.drupal.org](https://localize.drupal.org/).
-The project does not ship `.po` files.
-
-This project is licensed under the GNU General Public License, version 2 or any
-later version.
-
-## Maintainers
-
-- [AI Worker team](https://kra.name/integrations/)
-
-[drupal-module-guide]:
-  https://www.drupal.org/docs/extending-drupal/installing-modules
+AI coding assistants helped prepare parts of this module's code, tests, and documentation under maintainer direction. The maintainers review changes, are responsible for the code and its licensing, and use automated checks including PHPUnit, PHPStan, PHPCS with Drupal and DrupalPractice standards, and drupal.org GitLab CI as part of the release process.

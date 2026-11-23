@@ -45,4 +45,23 @@ class DocumentMappingTest extends TestCase {
     self::assertCount(1, $product['variations']);
   }
 
+  /**
+   * Tests that translated Commerce products keep stable, unique catalog IDs.
+   */
+  public function testCommerceProductTranslationIds(): void {
+    $defaultId = DrupalHost::productDocumentId('8', 'en', 'en');
+    $translatedId = DrupalHost::productDocumentId('8', 'fr', 'en');
+    self::assertSame('8', $defaultId);
+    self::assertSame('8:fr', $translatedId);
+    self::assertNotSame($defaultId, $translatedId);
+
+    $product = DrupalHost::productDocument([
+      'id' => $translatedId,
+      'title' => 'Sample traduit',
+      'lang' => 'fr',
+    ]);
+    self::assertSame('8:fr', $product['id']);
+    self::assertSame('fr', $product['lang']);
+  }
+
 }
