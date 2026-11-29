@@ -77,3 +77,7 @@ services:
       - '@request_stack'
       - '@cache_tags.invalidator'
       - '@string_translation'
+  needtome_ai_chat.csp_policy_event_subscriber:
+    class: Drupal\needtome_ai_chat\EventSubscriber\CspPolicyEventSubscriber
+    tags:
+      - { name: event_subscriber }

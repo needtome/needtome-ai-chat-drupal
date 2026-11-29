@@ -45,7 +45,19 @@ The module is free software under the GNU General Public License, version 2 or a
 
 ### Do I need a kra.name account?
 
-Yes. The chat, knowledge base, conversations, and lead delivery use the kra.name service. The module can also connect to a chat with its public key.
+Yes. The chat, knowledge base, conversations, and lead delivery use the kra.name service. You can connect your account or use a chat's public key. The module is free, and the service offers a free start.
+
+### Will the widget slow down my site?
+
+No. The widget loads in the mode you choose and communicates with kra.name from the visitor's browser.
+
+### Can I place the chat inside a page?
+
+Yes. Choose the **Inline** design, set its mount ID in the module, and add an element with that ID to the page content or template. Other pages can keep the floating chat button.
+
+### Does the module work with a strict Content-Security-Policy?
+
+When Drupal's CSP module is installed, NeedToMe AI Chat can add the widget's required sources to the policy. If your web server or proxy sets CSP headers, update those rules there.
 
 ### Is Drupal Commerce required?
 
@@ -53,11 +65,19 @@ No. Commerce Product is needed only if you want to synchronize products.
 
 ### What content is synchronized?
 
-The module synchronizes the published Drupal translations you select that anonymous visitors can view. It can also synchronize eligible public Commerce product translations when that option is enabled.
+The module synchronizes selected published Drupal nodes as rendered for visitors, including their public translations. It can also synchronize eligible public Commerce product translations when that option is enabled. Unpublished and access-restricted content is excluded.
+
+### What does the chat answer from?
+
+It uses the consultant's knowledge base. You can manage other knowledge sources and questions and answers through kra.name. General answers depend on the consultant and its service settings; add prices, terms, and contacts to the knowledge base.
+
+### Does the module understand Drupal fields?
+
+It synchronizes fields that appear in the public node's rendered full view for the selected content types. It does not export unpublished or access-restricted content.
 
 ### Where are visitor conversations stored?
 
-At kra.name, not in Drupal.
+At kra.name, not Drupal. The module stores its Drupal settings and connection data, but it does not store the conversations.
 
 ### How can I run synchronization?
 
@@ -67,9 +87,13 @@ Drupal cron queues scheduled checks. You can also use **Sync now** in the admini
 
 A free start is available. Service plans and optional features are managed per chat at kra.name.
 
+### Can I configure the chat without visiting kra.name?
+
+Once connected, you can configure supported chat and widget settings, knowledge synchronization, lead delivery, and usage information from the Drupal admin page. Creating an account or chat and managing service-side sources or integrations may require the kra.name panel.
+
 ## Requirements and installation
 
-- Drupal 10.3 or Drupal 11.
+- Drupal 10.3, 11, or 12 (Drupal 12 needs PHP 8.5).
 - PHP 8.1 or newer with cURL, JSON, DOM, and OpenSSL or sodium.
 - A kra.name account. Drupal Commerce Product is optional and is needed only for product synchronization.
 - Drush is optional and is needed only for command-line synchronization.
