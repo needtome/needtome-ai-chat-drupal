@@ -3,6 +3,7 @@
 namespace Drupal\needtome_ai_chat\Form;
 
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
+use Drupal\Core\Form\ConfigTarget;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -51,11 +52,14 @@ class SettingsForm extends ConfigFormBase {
    * Builds the site URL settings form.
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    $config = $this->config('needtome_ai_chat.settings');
     $form['site_url'] = [
       '#type' => 'url',
       '#title' => $this->t('Site URL for Drush and cron'),
-      '#default_value' => $config->get('site_url') ?: '',
+      '#config_target' => new ConfigTarget(
+        'needtome_ai_chat.settings',
+        'site_url',
+        toConfig: [static::class, 'normalizeSiteUrl'],
+      ),
       '#description' => $this->t('Optional. If empty, the module uses the site URL saved when an administrator visits the chat page.'),
     ];
     return parent::buildForm($form, $form_state);
@@ -92,11 +96,15 @@ class SettingsForm extends ConfigFormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     parent::submitForm($form, $form_state);
-    $siteUrl = trim((string) $form_state->getValue('site_url'));
-    $this->config('needtome_ai_chat.settings')
-      ->set('site_url', $siteUrl === '' ? '' : rtrim($siteUrl, '/'))
-      ->save();
     $this->cacheTagsInvalidator->invalidateTags(['needtome_ai_chat', 'needtome_ai_chat_widget']);
+  }
+
+  /**
+   * Normalizes a site URL before ConfigTarget saves it.
+   */
+  public static function normalizeSiteUrl(string $siteUrl): string {
+    $siteUrl = trim($siteUrl);
+    return $siteUrl === '' ? '' : rtrim($siteUrl, '/');
   }
 
 }

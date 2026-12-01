@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.10 - 2026-11-30
+
+- Save and normalize the configured site URL through Drupal's ConfigTarget API.
+- Remove the unverified Drupal 13 core requirement from module metadata and installation requirements.
+
 ## 1.0.9 - 2026-11-26
 
 - Add Drupal 13 attributed hook discovery while retaining legacy procedural hooks for Drupal 10.3 through 12.
