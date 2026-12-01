@@ -15,7 +15,7 @@ The module connects Drupal to a chat hosted at [kra.name](https://kra.name/), di
 ## What it can do
 
 - Connect one or more chats through an AI Worker account or a public chat key.
-- Choose the widget's appearance, colours, position, loading behaviour, language, and the pages where it appears.
+- Choose the widget's appearance, colors, position, loading behavior, language, and the pages where it appears.
 - Set the consultant's greeting, suggested questions, and other chat text for supported languages.
 - Collect visitor contact details and deliver enquiries through the channels configured for the chat, including e-mail and Telegram.
 - Synchronize selected published Drupal content and public translations. Optional Drupal Commerce product synchronization is available when Commerce Product is installed.

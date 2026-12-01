@@ -15,7 +15,7 @@ require_once __DIR__ . '/src/Common/autoload.php';
  */
 #[LegacyHook]
 function needtome_ai_chat_page_attachments(array &$attachments): void {
-  (new NeedToMeAiChatHooks())->pageAttachments($attachments);
+  \Drupal::service(NeedToMeAiChatHooks::class)->pageAttachments($attachments);
 }
 
 /**
@@ -23,5 +23,5 @@ function needtome_ai_chat_page_attachments(array &$attachments): void {
  */
 #[LegacyHook]
 function needtome_ai_chat_cron(): void {
-  (new NeedToMeAiChatHooks())->cron();
+  \Drupal::service(NeedToMeAiChatHooks::class)->cron();
 }

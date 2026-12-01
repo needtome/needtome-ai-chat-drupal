@@ -26,3 +26,5 @@ secretbox
 VERIFYHOST
 VERIFYPEER
 WRITEFUNCTION
+ntmaa
+traduit

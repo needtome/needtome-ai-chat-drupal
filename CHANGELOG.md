@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.11 - 2026-12-01
+
+- Inject the hook implementation dependencies through the service container instead of calling \Drupal in the hook class.
+- Use American English spelling in the README and add intentional test words to the project spell-check dictionary.
+
 ## 1.0.10 - 2026-11-30
 
 - Save and normalize the configured site URL through Drupal's ConfigTarget API.

@@ -11,6 +11,16 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 final class CspPolicyEventSubscriber implements EventSubscriberInterface {
 
   /**
+   * Constructs the CSP policy event subscriber.
+   *
+   * @param \Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks $hooks
+   *   The module hook implementations service.
+   */
+  public function __construct(
+    private readonly NeedToMeAiChatHooks $hooks,
+  ) {}
+
+  /**
    * {@inheritdoc}
    */
   public static function getSubscribedEvents(): array {
@@ -25,7 +35,7 @@ final class CspPolicyEventSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    (new NeedToMeAiChatHooks())->cspPolicyAlter($event->getPolicy(), $event->getResponse());
+    $this->hooks->cspPolicyAlter($event->getPolicy(), $event->getResponse());
   }
 
 }

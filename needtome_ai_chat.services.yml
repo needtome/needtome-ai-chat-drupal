@@ -77,7 +77,11 @@ services:
       - '@request_stack'
       - '@cache_tags.invalidator'
       - '@string_translation'
+  Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks:
+    class: Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks
+    autowire: true
   needtome_ai_chat.csp_policy_event_subscriber:
     class: Drupal\needtome_ai_chat\EventSubscriber\CspPolicyEventSubscriber
+    arguments: ['@Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks']
     tags:
       - { name: event_subscriber }

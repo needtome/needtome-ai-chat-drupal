@@ -2,13 +2,75 @@
 
 namespace Drupal\needtome_ai_chat\Hook;
 
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Extension\ModuleExtensionList;
+use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Queue\QueueFactory;
+use Drupal\Core\Routing\AdminContext;
+use Drupal\Core\State\StateInterface;
 use Drupal\needtome_ai_chat\Common\WidgetTag;
+use Drupal\needtome_ai_chat\DrupalHost;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Runtime hook implementations for NeedToMe AI Chat.
  */
 final class NeedToMeAiChatHooks {
+
+  /**
+   * Constructs the hook implementations service.
+   *
+   * @param \Drupal\Core\Routing\AdminContext $adminContext
+   *   The admin route context.
+   * @param \Symfony\Component\HttpFoundation\RequestStack $requestStack
+   *   The request stack.
+   * @param \Drupal\needtome_ai_chat\DrupalHost $host
+   *   The NeedToMe AI Chat Drupal host.
+   * @param \Drupal\Core\Language\LanguageManagerInterface $languageManager
+   *   The language manager.
+   * @param \Drupal\Core\Extension\ModuleExtensionList $moduleExtensionList
+   *   The module extension list.
+   * @param \Drupal\Core\File\FileUrlGeneratorInterface $fileUrlGenerator
+   *   The file URL generator.
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface $moduleHandler
+   *   The module handler.
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
+   *   The config factory.
+   * @param \Drupal\Core\State\StateInterface $state
+   *   The state storage.
+   * @param \Drupal\Component\Datetime\TimeInterface $time
+   *   The time service.
+   * @param \Drupal\Core\KeyValueStore\KeyValueFactoryInterface $keyValueFactory
+   *   The key-value store factory.
+   * @param \Drupal\Core\Queue\QueueFactory $queueFactory
+   *   The queue factory.
+   * @param object|null $cspNonce
+   *   The nonce service of the optional CSP module, if it is installed.
+   */
+  public function __construct(
+    private readonly AdminContext $adminContext,
+    private readonly RequestStack $requestStack,
+    #[Autowire(service: 'needtome_ai_chat.host')]
+    private readonly DrupalHost $host,
+    private readonly LanguageManagerInterface $languageManager,
+    #[Autowire(service: 'extension.list.module')]
+    private readonly ModuleExtensionList $moduleExtensionList,
+    private readonly FileUrlGeneratorInterface $fileUrlGenerator,
+    private readonly ModuleHandlerInterface $moduleHandler,
+    private readonly ConfigFactoryInterface $configFactory,
+    private readonly StateInterface $state,
+    private readonly TimeInterface $time,
+    private readonly KeyValueFactoryInterface $keyValueFactory,
+    private readonly QueueFactory $queueFactory,
+    #[Autowire(service: 'csp.nonce')]
+    private readonly ?object $cspNonce = NULL,
+  ) {}
 
   /**
    * Implements hook_page_attachments().
@@ -17,11 +79,10 @@ final class NeedToMeAiChatHooks {
   public function pageAttachments(array &$attachments): void {
     $attachments['#cache']['tags'][] = 'needtome_ai_chat_widget';
     $attachments['#cache']['contexts'][] = 'languages:language_interface';
-    $container = \Drupal::getContainer();
-    if ($container->get('router.admin_context')->isAdminRoute()) {
+    if ($this->adminContext->isAdminRoute()) {
       return;
     }
-    $request = $container->get('request_stack')->getCurrentRequest();
+    $request = $this->requestStack->getCurrentRequest();
     if (!$request || $request->getRequestFormat() !== 'html') {
       return;
     }
@@ -30,14 +91,13 @@ final class NeedToMeAiChatHooks {
       return;
     }
 
-    $host = $container->get('needtome_ai_chat.host');
-    $lang = $container->get('language_manager')->getCurrentLanguage()->getId();
-    $options = (new WidgetTag())->options($host, $lang, $request->getRequestUri());
+    $lang = $this->languageManager->getCurrentLanguage()->getId();
+    $options = (new WidgetTag())->options($this->host, $lang, $request->getRequestUri());
     if ($options === NULL) {
       return;
     }
-    $extensionPath = $container->get('extension.list.module')->getPath('needtome_ai_chat');
-    $loader = $container->get('file_url_generator')->generateAbsoluteString($extensionPath . '/assets/aiwc-loader.js');
+    $extensionPath = $this->moduleExtensionList->getPath('needtome_ai_chat');
+    $loader = $this->fileUrlGenerator->generateAbsoluteString($extensionPath . '/assets/aiwc-loader.js');
     $json = json_encode($options, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if (!is_string($json)) {
       return;
@@ -48,8 +108,8 @@ final class NeedToMeAiChatHooks {
       'defer' => TRUE,
       'data-aiworker-chat-options' => $json,
     ];
-    if ($container->get('module_handler')->moduleExists('csp')) {
-      $nonce = $container->get('csp.nonce')->getValue();
+    if ($this->moduleHandler->moduleExists('csp') && $this->cspNonce !== NULL && method_exists($this->cspNonce, 'getValue')) {
+      $nonce = $this->cspNonce->getValue();
       if (is_string($nonce) && $nonce !== '') {
         $attributes['nonce'] = $nonce;
       }
@@ -68,12 +128,11 @@ final class NeedToMeAiChatHooks {
    * Adds the active chat endpoints to the CSP policy.
    */
   public function cspPolicyAlter($policy, $response): void {
-    $container = \Drupal::getContainer();
-    if (!$container->get('module_handler')->moduleExists('csp') || !is_object($policy) || !method_exists($policy, 'appendDirective')) {
+    if (!$this->moduleHandler->moduleExists('csp') || !is_object($policy) || !method_exists($policy, 'appendDirective')) {
       return;
     }
-    $request = $container->get('request_stack')->getCurrentRequest();
-    $adminContext = $container->get('router.admin_context')->isAdminRoute();
+    $request = $this->requestStack->getCurrentRequest();
+    $adminContext = $this->adminContext->isAdminRoute();
     $adminPreview = $adminContext && $request && $request->attributes->get('_route') === 'needtome_ai_chat.admin';
     if ($adminContext && !$adminPreview) {
       return;
@@ -81,7 +140,7 @@ final class NeedToMeAiChatHooks {
     if (!$request) {
       return;
     }
-    $host = $container->get('needtome_ai_chat.host');
+    $host = $this->host;
     $widgetTag = new WidgetTag();
     if (!$adminPreview) {
       if ($request->getRequestFormat() !== 'html') {
@@ -91,7 +150,7 @@ final class NeedToMeAiChatHooks {
       if ($accept !== '' && !str_contains($accept, 'text/html') && !str_contains($accept, '*/*')) {
         return;
       }
-      $lang = $container->get('language_manager')->getCurrentLanguage()->getId();
+      $lang = $this->languageManager->getCurrentLanguage()->getId();
       if ($widgetTag->options($host, $lang, $request->getRequestUri()) === NULL) {
         return;
       }
@@ -113,11 +172,11 @@ final class NeedToMeAiChatHooks {
    */
   #[Hook('cron')]
   public function cron(): void {
-    $config = \Drupal::config('needtome_ai_chat.settings');
+    $config = $this->configFactory->get('needtome_ai_chat.settings');
     $interval = max(3600, (int) $config->get('sync_interval'));
-    $state = \Drupal::state();
-    $now = \Drupal::time()->getRequestTime();
-    $store = \Drupal::keyValue('needtome_ai_chat');
+    $state = $this->state;
+    $now = $this->time->getRequestTime();
+    $store = $this->keyValueFactory->get('needtome_ai_chat');
     $ids = $store->get('chat_registry', ['chat1']);
     $manualDue = FALSE;
     foreach (is_array($ids) ? $ids : ['chat1'] as $id) {
@@ -133,7 +192,7 @@ final class NeedToMeAiChatHooks {
     if (!$manualDue && $now - (int) $state->get('needtome_ai_chat.last_enqueued', 0) < $interval) {
       return;
     }
-    \Drupal::service('queue')->get('needtome_ai_chat_sync')->createItem(['pages' => TRUE, 'products' => TRUE]);
+    $this->queueFactory->get('needtome_ai_chat_sync')->createItem(['pages' => TRUE, 'products' => TRUE]);
     $state->set('needtome_ai_chat.last_enqueued', $now);
   }
 
