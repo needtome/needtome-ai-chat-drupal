@@ -1,6 +1,6 @@
 # NeedToMe AI Chat for Drupal
 
-NeedToMe AI Chat adds an AI consultant to your Drupal site. It answers visitors from the public pages and products you choose, and helps them send enquiries to your team by e-mail or Telegram.
+NeedToMe AI Chat adds an AI consultant to your Drupal site. It answers visitors from the public pages and products you choose, and helps them send enquiries to your team by email or Telegram.
 
 The module connects Drupal to a chat hosted at [kra.name](https://kra.name/), displays its widget, and synchronizes selected public Drupal content with the chat's knowledge base. You can connect an AI Worker account or use a chat's public key.
 
@@ -17,7 +17,7 @@ The module connects Drupal to a chat hosted at [kra.name](https://kra.name/), di
 - Connect one or more chats through an AI Worker account or a public chat key.
 - Choose the widget's appearance, colors, position, loading behavior, language, and the pages where it appears.
 - Set the consultant's greeting, suggested questions, and other chat text for supported languages.
-- Collect visitor contact details and deliver enquiries through the channels configured for the chat, including e-mail and Telegram.
+- Collect visitor contact details and deliver enquiries through the channels configured for the chat, including email and Telegram.
 - Synchronize selected published Drupal content and public translations. Optional Drupal Commerce product synchronization is available when Commerce Product is installed.
 - Schedule synchronization through Drupal cron or run it from the admin screen or Drush. The bundled admin interface includes setup, knowledge, channel, and usage screens and loads no remote executable administration code.
 
