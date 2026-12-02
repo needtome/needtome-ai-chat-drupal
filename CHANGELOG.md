@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.13 - 2026-12-02
+
+- Coding standards fixes in the 1.0.12 changes (no behavior change); 1.0.12 was tagged but not released.
+
 ## 1.0.12 - 2026-12-02
 
 - Preserve inherited Content-Security-Policy sources when adding widget directives.

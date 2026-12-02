@@ -85,7 +85,7 @@ class DrupalHost extends AbstractHost {
    * Returns the adapter version.
    */
   public function version(): string {
-    return '1.0.12';
+    return '1.0.13';
   }
 
   /**
@@ -842,10 +842,7 @@ class DrupalHost extends AbstractHost {
    *
    * @param array<int, int> $variationIds
    *   Linked variation IDs for the product.
-   * @param array<int, array{
-   *   rows: array<string, array>,
-   *   default_langcode?: string,
-   * }> $markers
+   * @param array<int, array{rows: array<string, array>, default_langcode?: string}> $markers
    *   Variation marker rows grouped by variation ID and language.
    * @param string $langcode
    *   Product translation language.
