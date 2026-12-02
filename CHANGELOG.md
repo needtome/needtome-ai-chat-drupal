@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.12 - 2026-12-02
+
+- Preserve inherited Content-Security-Policy sources when adding widget directives.
+- Track Commerce product variation change markers separately for each language.
+
 ## 1.0.11 - 2026-12-01
 
 - Inject the hook implementation dependencies through the service container instead of calling \Drupal in the hook class.

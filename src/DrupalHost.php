@@ -85,7 +85,7 @@ class DrupalHost extends AbstractHost {
    * Returns the adapter version.
    */
   public function version(): string {
-    return '1.0.11';
+    return '1.0.12';
   }
 
   /**
@@ -775,10 +775,7 @@ class DrupalHost extends AbstractHost {
         $byProduct = [];
         foreach ($links as $link) {
           $variationId = (int) $link['variations_target_id'];
-          $byProduct[(int) $link['entity_id']][] = $variations[$variationId] ?? [
-            'variation_id' => $variationId,
-            'missing' => TRUE,
-          ];
+          $byProduct[(int) $link['entity_id']][] = $variationId;
         }
         $aliases = $this->productPathAliasMarkers($ids);
         $references = $this->productReferenceMarkers($ids);
@@ -799,7 +796,11 @@ class DrupalHost extends AbstractHost {
             'default_langcode' => (int) $row['default_langcode'],
             'alias' => $aliases[$productId][$langcode] ?? '/product/' . $productId,
             'references' => $references[$productId]['values'] ?? [],
-            'variations' => $byProduct[$productId] ?? [],
+            'variations' => self::productVariationMarkersForLanguage(
+              $byProduct[$productId] ?? [],
+              $variations,
+              $langcode,
+            ),
           ];
           $marker = !empty($references[$productId]['trustworthy']) ? self::productMarker($markerRow) : NULL;
           yield [
@@ -831,6 +832,48 @@ class DrupalHost extends AbstractHost {
    */
   public static function productMarker(array $row): string {
     return hash('sha256', json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+  }
+
+  /**
+   * Selects each linked variation's marker row for one product language.
+   *
+   * If a variation has no matching translation, its own default-language row
+   * is used. A missing variation remains represented in the marker.
+   *
+   * @param array<int, int> $variationIds
+   *   Linked variation IDs for the product.
+   * @param array<int, array{
+   *   rows: array<string, array>,
+   *   default_langcode?: string,
+   * }> $markers
+   *   Variation marker rows grouped by variation ID and language.
+   * @param string $langcode
+   *   Product translation language.
+   *
+   * @return array<int, array>
+   *   Marker rows for the requested product language.
+   */
+  public static function productVariationMarkersForLanguage(
+    array $variationIds,
+    array $markers,
+    string $langcode,
+  ): array {
+    $result = [];
+    foreach ($variationIds as $variationId) {
+      $variationId = (int) $variationId;
+      $variationMarkers = $markers[$variationId] ?? [];
+      $rows = is_array($variationMarkers['rows'] ?? NULL) ? $variationMarkers['rows'] : [];
+      $defaultLangcode = (string) ($variationMarkers['default_langcode'] ?? '');
+      $row = $rows[$langcode] ?? NULL;
+      if ($row === NULL && $defaultLangcode !== '') {
+        $row = $rows[$defaultLangcode] ?? NULL;
+      }
+      $result[] = is_array($row) ? $row : [
+        'variation_id' => $variationId,
+        'missing' => TRUE,
+      ];
+    }
+    return $result;
   }
 
   /**
@@ -943,15 +986,30 @@ class DrupalHost extends AbstractHost {
     foreach (self::idBatches(array_values(array_unique($variationIds))) as $variationIdBatch) {
       $entities = $storage->loadMultiple($variationIdBatch);
       $query = $this->database->select('commerce_product_variation_field_data', 'v')
-        ->fields('v', ['variation_id', 'sku', 'price_number', 'price_currency_code', 'status', 'changed'])
-        ->condition('variation_id', $variationIdBatch, 'IN')->orderBy('variation_id');
+        ->fields('v', [
+          'variation_id',
+          'langcode',
+          'default_langcode',
+          'sku',
+          'price_number',
+          'price_currency_code',
+          'status',
+          'changed',
+        ])
+        ->condition('variation_id', $variationIdBatch, 'IN')
+        ->orderBy('variation_id')
+        ->orderBy('langcode');
       foreach ($this->fetchAssociativeRows($query->execute()) as $row) {
         $variationId = (int) $row['variation_id'];
         $variation = $entities[$variationId] ?? NULL;
         if ((int) ($row['status'] ?? 0) !== 1 || !self::anonymousCanView($variation, $anonymous)) {
           continue;
         }
-        $result[$variationId] = $row;
+        $langcode = (string) $row['langcode'];
+        $result[$variationId]['rows'][$langcode] = $row;
+        if ((int) ($row['default_langcode'] ?? 0) === 1) {
+          $result[$variationId]['default_langcode'] = $langcode;
+        }
       }
     }
     return $result;

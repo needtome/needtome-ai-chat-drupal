@@ -128,7 +128,8 @@ final class NeedToMeAiChatHooks {
    * Adds the active chat endpoints to the CSP policy.
    */
   public function cspPolicyAlter($policy, $response): void {
-    if (!$this->moduleHandler->moduleExists('csp') || !is_object($policy) || !method_exists($policy, 'appendDirective')) {
+    if (!$this->moduleHandler->moduleExists('csp') || !is_object($policy)
+      || (!method_exists($policy, 'fallbackAwareAppendIfEnabled') && !method_exists($policy, 'appendDirective'))) {
       return;
     }
     $request = $this->requestStack->getCurrentRequest();
@@ -156,11 +157,32 @@ final class NeedToMeAiChatHooks {
       }
     }
     $sources = $widgetTag->cspSources($host->base());
+    self::appendCspSourcesToPolicy($policy, $sources);
+  }
+
+  /**
+   * Adds widget sources through the CSP module's fallback-aware API.
+   *
+   * @param object $policy
+   *   The CSP policy object.
+   * @param array<string, array<int, string>> $sources
+   *   Sources grouped by CSP directive.
+   */
+  public static function appendCspSourcesToPolicy(object $policy, array $sources): void {
+    $fallbackAware = method_exists($policy, 'fallbackAwareAppendIfEnabled');
+    if (!$fallbackAware && !method_exists($policy, 'appendDirective')) {
+      return;
+    }
     $policyClass = get_class($policy);
     foreach ($sources as $directive => $values) {
       if (method_exists($policyClass, 'isValidDirectiveName') && !$policyClass::isValidDirectiveName($directive)) {
         continue;
       }
+      if ($fallbackAware) {
+        $policy->fallbackAwareAppendIfEnabled($directive, $values);
+        continue;
+      }
+      // Older CSP releases have no fallback-aware API.
       foreach ($values as $value) {
         $policy->appendDirective($directive, $value);
       }
