@@ -58,6 +58,64 @@ final class DrupalHttpTest extends UnitTestCase {
   }
 
   /**
+   * Tests that a usable CA bundle passes through.
+   *
+   * Unsafe values cannot disable TLS.
+   */
+  public function testSiteCaBundleAndFailClosedFallback(): void {
+    $bundle = tempnam(sys_get_temp_dir(), 'drupal-ca-');
+    $this->assertNotFalse($bundle);
+    try {
+      $cases = [
+        [[], TRUE],
+        [['verify' => $bundle], $bundle],
+        [['verify' => sys_get_temp_dir()], sys_get_temp_dir()],
+        [['verify' => FALSE], TRUE],
+        [['verify' => ''], TRUE],
+        [['verify' => '/missing/ca-bundle.pem'], TRUE],
+        [['verify' => new \stdClass()], TRUE],
+      ];
+      foreach ($cases as [$siteConfig, $expected]) {
+        $history = [];
+        $stack = HandlerStack::create(new MockHandler([new Response(200, [], 'ok')]));
+        $stack->push(Middleware::history($history));
+        $settings = new Settings(['http_client_config' => $siteConfig]);
+        $response = (new DrupalHttp(new Client(['handler' => $stack]), $settings))->send('GET', 'https://api.example.test/chat');
+
+        $this->assertSame(200, $response->status);
+        $this->assertSame($expected, $history[0]['options']['verify']);
+      }
+    }
+    finally {
+      unlink($bundle);
+    }
+  }
+
+  /**
+   * Tests that Drupal's proxy and certificate client defaults remain in effect.
+   */
+  public function testSiteProxyAndCertificateDefaultsAreNotOverridden(): void {
+    $history = [];
+    $stack = HandlerStack::create(new MockHandler([new Response(200, [], 'ok')]));
+    $stack->push(Middleware::history($history));
+    $client = new Client([
+      'handler' => $stack,
+      'proxy' => ['https' => 'http://proxy.example.test:8080'],
+      'cert' => '/site/client-cert.pem',
+      'ssl_key' => '/site/client-key.pem',
+    ]);
+    $response = (new DrupalHttp($client, new Settings([])))->send('GET', 'https://api.example.test/chat');
+
+    $this->assertSame(200, $response->status);
+    $this->assertSame(['https' => 'http://proxy.example.test:8080'], $history[0]['options']['proxy']);
+    $this->assertSame('/site/client-cert.pem', $history[0]['options']['cert']);
+    $this->assertSame('/site/client-key.pem', $history[0]['options']['ssl_key']);
+    $this->assertFalse($history[0]['options']['allow_redirects']);
+    $this->assertFalse($history[0]['options']['http_errors']);
+    $this->assertTrue($history[0]['options']['stream']);
+  }
+
+  /**
    * Provides site and operation timeout combinations.
    *
    * @return array

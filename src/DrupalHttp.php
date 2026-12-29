@@ -47,15 +47,16 @@ final class DrupalHttp implements HttpInterface {
 
     $headers = $this->safeHeaders($options['headers'] ?? []);
     $headers['User-Agent'] = 'NeedToMe-AI-Chat/Drupal';
+    $siteHttpConfig = $this->settings->get('http_client_config', []);
+    $siteHttpConfig = is_array($siteHttpConfig) ? $siteHttpConfig : [];
+    $verify = $siteHttpConfig['verify'] ?? NULL;
     $request = [
       'allow_redirects' => FALSE,
       'http_errors' => FALSE,
       'stream' => TRUE,
-      'verify' => TRUE,
+      'verify' => is_string($verify) && trim($verify) !== '' && file_exists($verify) && is_readable($verify) ? $verify : TRUE,
       'headers' => $headers,
     ];
-    $siteHttpConfig = $this->settings->get('http_client_config', []);
-    $siteHttpConfig = is_array($siteHttpConfig) ? $siteHttpConfig : [];
     foreach (['timeout', 'connect_timeout'] as $timeoutKey) {
       $siteValue = $siteHttpConfig[$timeoutKey] ?? NULL;
       $siteValueIsValid = is_numeric($siteValue) && is_finite((float) $siteValue) && (float) $siteValue > 0;

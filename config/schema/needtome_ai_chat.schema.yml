@@ -49,8 +49,11 @@ needtome_ai_chat.settings:
         stack: { type: boolean, label: 'Stacked display' }
         greet_popup: { type: boolean, label: 'Greeting popup' }
         colors:
-          type: ignore
+          type: sequence
           label: 'Widget color settings'
+          sequence:
+            type: string
+            label: 'Color value'
     sync_options:
       type: mapping
       label: 'Synchronization options'
@@ -112,8 +115,11 @@ needtome_ai_chat.chat.*:
         stack: { type: boolean, label: 'Stacked display' }
         greet_popup: { type: boolean, label: 'Greeting popup' }
         colors:
-          type: ignore
+          type: sequence
           label: 'Widget color settings'
+          sequence:
+            type: string
+            label: 'Color value'
     sync_options:
       type: mapping
       label: 'Synchronization options'

@@ -99,7 +99,7 @@ class DrupalHost extends AbstractHost {
    * Returns the adapter version.
    */
   public function version(): string {
-    return '1.0.15';
+    return '1.0.16';
   }
 
   /**

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.16 - 2026-12-29
+
+- Honor a configured CA bundle, define widget color settings in the configuration schema, and keep the release builder out of the package.
+
 ## 1.0.15 - 2026-12-29
 
 - Use Drupal's configured HTTP client and migrate widget, chat selection, and synchronization settings to configuration.
