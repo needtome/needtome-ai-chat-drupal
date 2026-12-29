@@ -2,12 +2,15 @@
 
 namespace Drupal\needtome_ai_chat;
 
+use Drupal\Core\KeyValueStore\KeyValueStoreInterface;
+use Drupal\Core\Lock\LockBackendInterface;
+
 /**
  * Testable adapter around Drupal's key-value and lock services.
  */
 class DrupalStorage {
 
-  public function __construct(private readonly object $keyValue, private readonly object $lock) {}
+  public function __construct(private readonly KeyValueStoreInterface $keyValue, private readonly LockBackendInterface $lock) {}
 
   /**
    * Reads a value from the key-value store.

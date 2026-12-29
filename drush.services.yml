@@ -1,0 +1,8 @@
+services:
+  needtome_ai_chat.commands:
+    class: Drupal\needtome_ai_chat\Drush\Commands\NeedToMeAiChatCommands
+    arguments:
+      - '@needtome_ai_chat.host'
+      - '@needtome_ai_chat.sync_engine'
+    tags:
+      - { name: drush.command }

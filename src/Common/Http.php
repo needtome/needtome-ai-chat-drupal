@@ -1,10 +1,17 @@
 <?php
-// phpcs:ignoreFile -- Generated from the shared php-common source.
-// Part of NeedToMe AI Chat php-common. Edit integrations/php-common/src, then run node integrations/php-common/sync.mjs.
+
+/**
+ * @file
+ * Provides generated Drupal shared code.
+ */
 
 namespace Drupal\needtome_ai_chat\Common;
 
-interface Http
-{
-    public function send(string $method, string $url, array $options = array()): HttpResponse;
+/**
+ * Provides the backwards-compatible HTTP contract alias.
+ */
+if (!interface_exists(HttpInterface::class)) {
+  require_once __DIR__ . '/HttpInterface.php';
 }
+
+class_alias(HttpInterface::class, __NAMESPACE__ . '\\Http');

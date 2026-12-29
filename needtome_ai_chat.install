@@ -11,26 +11,47 @@ use Drupal\needtome_ai_chat\DrupalUninstall;
  * Implements hook_install().
  */
 function needtome_ai_chat_install(): void {
-  $store = \Drupal::keyValue('needtome_ai_chat');
-  $defaults = [
-    'widget_options' => ['enabled' => FALSE, 'load' => 'interaction'],
-    'sync_options' => [
-      'pages' => [
-        'enabled' => TRUE,
-        'sources' => ['bundles' => []],
-      ],
-      'products' => ['enabled' => FALSE],
-    ],
-  ];
-  foreach ($defaults as $key => $value) {
-    if (!$store->has($key)) {
-      $store->set($key, $value);
-    }
-  }
   $state = \Drupal::state();
   if ($state->get('needtome_ai_chat.last_enqueued') === NULL) {
     $state->set('needtome_ai_chat.last_enqueued', 0);
   }
+}
+
+/**
+ * Moves durable, non-secret chat settings from key-value storage to config.
+ */
+function needtome_ai_chat_update_10015(): string {
+  $store = \Drupal::keyValue('needtome_ai_chat');
+  $values = $store->getAll();
+  $migrated = 0;
+  foreach ($values as $key => $value) {
+    $property = NULL;
+    $configName = 'needtome_ai_chat.settings';
+    if (in_array($key, ['chat_registry', 'chat_id', 'chat_name', 'remote_greet_popup', 'widget_options', 'sync_options'], TRUE)) {
+      $property = $key;
+    }
+    elseif (preg_match('/^chat:(c[a-f0-9]{16}):(chat_id|chat_name|remote_greet_popup|widget_options|sync_options)$/', $key, $matches)) {
+      $configName = 'needtome_ai_chat.chat.' . $matches[1];
+      $property = $matches[2];
+    }
+    if ($property === NULL) {
+      continue;
+    }
+    $config = \Drupal::configFactory()->getEditable($configName);
+    if ($property === 'chat_registry') {
+      $legacyIds = is_array($value) ? array_values(array_unique($value)) : [];
+      $configIds = $config->get('chat_registry');
+      $configIds = is_array($configIds) ? array_values(array_unique($configIds)) : [];
+      if ($configIds === ['chat1'] && !in_array('chat1', $legacyIds, TRUE)) {
+        $configIds = [];
+      }
+      $value = array_values(array_unique(array_merge($legacyIds, $configIds)));
+    }
+    $config->set($property, $value)->save();
+    $store->delete($key);
+    $migrated++;
+  }
+  return t('Moved @count non-secret chat settings to Drupal configuration.', ['@count' => $migrated]);
 }
 
 /**

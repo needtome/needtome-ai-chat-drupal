@@ -24,6 +24,11 @@ use Drupal\Core\Routing\TrustedRedirectResponse;
 class AdminController {
 
   /**
+   * The connect route path as Drupal's CSRF access check signs it.
+   */
+  public const CONNECT_PATH = 'admin/config/services/aiworker-chat/api/connect';
+
+  /**
    * The translation service used to build translated API responses.
    */
   private TranslationInterface $stringTranslation;
@@ -52,6 +57,8 @@ class AdminController {
       $endpoint,
       self::csrfHeaderName(),
       $this->csrfToken->get(CsrfRequestHeaderAccessCheck::TOKEN_KEY),
+      NULL,
+      $this->host->adminLocale(),
     );
     $json = json_encode($mount, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $json = is_string($json) ? $json : '{}';
@@ -66,6 +73,8 @@ class AdminController {
         '#attributes' => [
           'class' => ['aiwc-root'],
           'data-aiwc-config' => $json,
+          // Token of the needtome_ai_chat.api.connect route (_csrf_token).
+          'data-aiwc-connect-token' => $this->csrfToken->get(self::CONNECT_PATH),
         ],
       ],
       'settings_link' => [

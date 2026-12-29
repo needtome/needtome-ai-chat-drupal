@@ -13,6 +13,7 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Queue\QueueFactory;
 use Drupal\Core\Routing\AdminContext;
 use Drupal\Core\State\StateInterface;
+use Drupal\needtome_ai_chat\Common\ChatRegistry;
 use Drupal\needtome_ai_chat\Common\WidgetTag;
 use Drupal\needtome_ai_chat\DrupalHost;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -82,6 +83,10 @@ final class NeedToMeAiChatHooks {
     if ($this->adminContext->isAdminRoute()) {
       return;
     }
+    // Page rules make the result differ between paths of one route.
+    if ($this->hasPageRules()) {
+      $attachments['#cache']['contexts'][] = 'url.path';
+    }
     $request = $this->requestStack->getCurrentRequest();
     if (!$request || $request->getRequestFormat() !== 'html') {
       return;
@@ -122,6 +127,21 @@ final class NeedToMeAiChatHooks {
       ],
       'needtome_ai_chat_widget',
     ];
+  }
+
+  /**
+   * Tells whether any chat is limited to, or hidden on, certain pages.
+   */
+  private function hasPageRules(): bool {
+    $registry = new ChatRegistry($this->host);
+    foreach ($registry->ids() as $id) {
+      $chat = $registry->scoped($id);
+      $options = $chat ? $chat->settingGet('widget_options', []) : [];
+      if (is_array($options) && ($options['pages_mode'] ?? 'all') !== 'all') {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**
@@ -199,7 +219,8 @@ final class NeedToMeAiChatHooks {
     $state = $this->state;
     $now = $this->time->getRequestTime();
     $store = $this->keyValueFactory->get('needtome_ai_chat');
-    $ids = $store->get('chat_registry', ['chat1']);
+    // The chat list is module configuration, the sync state stays in key-value.
+    $ids = $this->host->settingGet('chat_registry', ['chat1']);
     $manualDue = FALSE;
     foreach (is_array($ids) ? $ids : ['chat1'] as $id) {
       $key = $id === 'chat1' ? 'sync_state' : 'chat:' . $id . ':sync_state';

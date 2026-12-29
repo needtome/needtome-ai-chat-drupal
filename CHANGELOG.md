@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.15 - 2026-12-29
+
+- Use Drupal's configured HTTP client and migrate widget, chat selection, and synchronization settings to configuration.
+- Preserve saved settings and chats added before the configuration update runs.
+- Include admin UI sources and translations with reproducible local build instructions.
+- Apply Drupal and DrupalPractice standards across the module and tighten core service types.
+- Reject stale settings forms that submit synchronization options for a different chat, including forms without a chat key.
+
+## 1.0.14 - 2026-12-14
+
+- Add Drupal core CLI synchronization while retaining the Drush command, and isolate functional test processes.
+- Reject incomplete HTTP transfers in the shared cURL and stream clients.
+
 ## 1.0.13 - 2026-12-02
 
 - Coding standards fixes in the 1.0.12 changes (no behavior change); 1.0.12 was tagged but not released.

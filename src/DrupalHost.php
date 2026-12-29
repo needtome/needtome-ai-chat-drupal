@@ -36,6 +36,20 @@ use Symfony\Component\HttpFoundation\RequestStack;
 class DrupalHost extends AbstractHost {
 
   /**
+   * Settings stored in Drupal configuration rather than the key-value table.
+   *
+   * Secrets and sync progress stay in key-value storage.
+   */
+  private const CONFIG_SETTINGS = [
+    'chat_registry',
+    'chat_id',
+    'chat_name',
+    'remote_greet_popup',
+    'widget_options',
+    'sync_options',
+  ];
+
+  /**
    * Maximum ID count passed to a database IN condition or entity load.
    */
   private const ID_BATCH_SIZE = 100;
@@ -85,7 +99,7 @@ class DrupalHost extends AbstractHost {
    * Returns the adapter version.
    */
   public function version(): string {
-    return '1.0.13';
+    return '1.0.15';
   }
 
   /**
@@ -115,7 +129,7 @@ class DrupalHost extends AbstractHost {
     if ($drushUri !== '') {
       return self::normalizeSiteUrl($drushUri);
     }
-    throw new \RuntimeException('Set the Site URL in NeedToMe AI Chat settings, visit the admin page once, or pass --uri to Drush before syncing.');
+    throw new \RuntimeException('Set the Site URL in NeedToMe AI Chat settings or visit the admin page once before syncing.');
   }
 
   /**
@@ -147,6 +161,15 @@ class DrupalHost extends AbstractHost {
   }
 
   /**
+   * Returns the raw administration language code (e.g. de, pt-br).
+   *
+   * This value is not reduced to ru/en/uk.
+   */
+  public function adminLocale(): string {
+    return $this->languageManager->getCurrentLanguage()->getId();
+  }
+
+  /**
    * Returns the current Drupal user identifier.
    */
   public function userKey(): string {
@@ -168,9 +191,14 @@ class DrupalHost extends AbstractHost {
   }
 
   /**
-   * Reads a value from the adapter key-value store.
+   * Reads a value from config or the key-value store.
    */
   public function settingGet(string $key, $default = NULL) {
+    $config = $this->settingConfig($key);
+    if ($config !== NULL) {
+      $value = $this->configFactory->get($config[0])->get($config[1]);
+      return $value ?? $default;
+    }
     return $this->storage->get($key, $default);
   }
 
@@ -178,7 +206,13 @@ class DrupalHost extends AbstractHost {
    * Stores a value and invalidates related widget caches.
    */
   public function settingPut(string $key, $value): void {
-    $this->storage->put($key, $value);
+    $config = $this->settingConfig($key);
+    if ($config !== NULL) {
+      $this->configFactory->getEditable($config[0])->set($config[1], $value)->save();
+    }
+    else {
+      $this->storage->put($key, $value);
+    }
     if (self::shouldInvalidateWidgetSetting($key)) {
       $this->invalidateWidget();
     }
@@ -188,7 +222,13 @@ class DrupalHost extends AbstractHost {
    * Removes a stored value and invalidates related widget caches.
    */
   public function settingForget(string $key): void {
-    $this->storage->forget($key);
+    $config = $this->settingConfig($key);
+    if ($config !== NULL) {
+      $this->configFactory->getEditable($config[0])->clear($config[1])->save();
+    }
+    else {
+      $this->storage->forget($key);
+    }
     if (self::shouldInvalidateWidgetSetting($key)) {
       $this->invalidateWidget();
     }
@@ -205,9 +245,38 @@ class DrupalHost extends AbstractHost {
   }
 
   /**
+   * Resolves a public setting key to its config object and property.
+   *
+   * Widget and sync options are scoped per chat by ScopedHost. The chat1 scope
+   * uses the module settings object; additional chats use their own config.
+   * Secret keys and synchronization state are never returned here.
+   *
+   * @return array{0: string, 1: string}|null
+   *   Config object name and property, or NULL for key-value backed data.
+   */
+  public static function settingConfig(string $key): ?array {
+    if (in_array($key, self::CONFIG_SETTINGS, TRUE)) {
+      return ['needtome_ai_chat.settings', $key];
+    }
+    if (preg_match('/^chat:(c[a-f0-9]{16}):(chat_id|chat_name|remote_greet_popup|widget_options|sync_options)$/', $key, $matches)) {
+      return ['needtome_ai_chat.chat.' . $matches[1], $matches[2]];
+    }
+    return NULL;
+  }
+
+  /**
    * Removes all adapter settings.
    */
   public function settingsClear(): void {
+    $chatIds = $this->settingGet('chat_registry', ['chat1']);
+    if (is_array($chatIds)) {
+      foreach ($chatIds as $chatId) {
+        if (is_string($chatId) && preg_match('/^c[a-f0-9]{16}$/', $chatId)) {
+          $this->configFactory->getEditable('needtome_ai_chat.chat.' . $chatId)->delete();
+        }
+      }
+    }
+    $this->configFactory->getEditable('needtome_ai_chat.settings')->delete();
     $this->storage->clear();
     $this->invalidateWidget();
     $this->cacheTagsInvalidator->invalidateTags(['needtome_ai_chat']);

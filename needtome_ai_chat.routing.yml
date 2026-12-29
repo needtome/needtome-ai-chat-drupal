@@ -26,7 +26,20 @@ needtome_ai_chat.api.get:
     _controller: 'Drupal\needtome_ai_chat\Controller\AdminController::api'
   requirements:
     _permission: 'administer needtome_ai_chat'
-    route: 'state|connect'
+    route: 'state'
+  methods: [GET]
+  options:
+    _admin_route: TRUE
+    _no_cache: TRUE
+
+needtome_ai_chat.api.connect:
+  path: '/admin/config/services/aiworker-chat/api/connect'
+  defaults:
+    _controller: 'Drupal\needtome_ai_chat\Controller\AdminController::api'
+    route: 'connect'
+  requirements:
+    _permission: 'administer needtome_ai_chat'
+    _csrf_token: 'TRUE'
   methods: [GET]
   options:
     _admin_route: TRUE

@@ -11,3 +11,129 @@ needtome_ai_chat.settings:
     sync_interval:
       type: integer
       label: 'Synchronization interval in seconds'
+    chat_registry:
+      type: sequence
+      label: 'Configured chats'
+      sequence:
+        type: string
+    chat_id:
+      type: integer
+      label: 'Selected remote chat ID'
+    chat_name:
+      type: string
+      label: 'Selected remote chat name'
+    remote_greet_popup:
+      type: boolean
+      label: 'Remote greeting popup option'
+    widget_options:
+      type: mapping
+      label: 'Widget options'
+      mapping:
+        enabled: { type: boolean, label: 'Enabled' }
+        theme: { type: string, label: 'Theme' }
+        color: { type: string, label: 'Color' }
+        position: { type: string, label: 'Position' }
+        scheme: { type: string, label: 'Color scheme' }
+        load: { type: string, label: 'Load mode' }
+        delay: { type: integer, label: 'Load delay' }
+        pages_mode: { type: string, label: 'Page rule mode' }
+        pages: { type: string, label: 'Page rules' }
+        siteOffsetX: { type: string, label: 'Horizontal offset' }
+        siteOffsetY: { type: string, label: 'Vertical offset' }
+        voice: { type: boolean, label: 'Voice option' }
+        rating: { type: boolean, label: 'Rating option' }
+        privacy_url: { type: uri, label: 'Privacy URL' }
+        mount: { type: string, label: 'Mount selector' }
+        height: { type: integer, label: 'Height' }
+        stack_order: { type: integer, label: 'Stack order' }
+        stack: { type: boolean, label: 'Stacked display' }
+        greet_popup: { type: boolean, label: 'Greeting popup' }
+        colors:
+          type: ignore
+          label: 'Widget color settings'
+    sync_options:
+      type: mapping
+      label: 'Synchronization options'
+      mapping:
+        pages:
+          type: mapping
+          label: 'Page synchronization'
+          mapping:
+            enabled: { type: boolean, label: 'Enabled' }
+            sources:
+              type: mapping
+              label: 'Page sources'
+              mapping:
+                bundles:
+                  type: sequence
+                  label: 'Content types'
+                  sequence:
+                    type: string
+        products:
+          type: mapping
+          label: 'Product synchronization'
+          mapping:
+            enabled: { type: boolean, label: 'Enabled' }
+
+needtome_ai_chat.chat.*:
+  type: config_object
+  label: 'NeedToMe AI Chat per-chat settings'
+  mapping:
+    chat_id:
+      type: integer
+      label: 'Remote chat ID'
+    chat_name:
+      type: string
+      label: 'Remote chat name'
+    remote_greet_popup:
+      type: boolean
+      label: 'Remote greeting popup option'
+    widget_options:
+      type: mapping
+      label: 'Widget options'
+      mapping:
+        enabled: { type: boolean, label: 'Enabled' }
+        theme: { type: string, label: 'Theme' }
+        color: { type: string, label: 'Color' }
+        position: { type: string, label: 'Position' }
+        scheme: { type: string, label: 'Color scheme' }
+        load: { type: string, label: 'Load mode' }
+        delay: { type: integer, label: 'Load delay' }
+        pages_mode: { type: string, label: 'Page rule mode' }
+        pages: { type: string, label: 'Page rules' }
+        siteOffsetX: { type: string, label: 'Horizontal offset' }
+        siteOffsetY: { type: string, label: 'Vertical offset' }
+        voice: { type: boolean, label: 'Voice option' }
+        rating: { type: boolean, label: 'Rating option' }
+        privacy_url: { type: uri, label: 'Privacy URL' }
+        mount: { type: string, label: 'Mount selector' }
+        height: { type: integer, label: 'Height' }
+        stack_order: { type: integer, label: 'Stack order' }
+        stack: { type: boolean, label: 'Stacked display' }
+        greet_popup: { type: boolean, label: 'Greeting popup' }
+        colors:
+          type: ignore
+          label: 'Widget color settings'
+    sync_options:
+      type: mapping
+      label: 'Synchronization options'
+      mapping:
+        pages:
+          type: mapping
+          label: 'Page synchronization'
+          mapping:
+            enabled: { type: boolean, label: 'Enabled' }
+            sources:
+              type: mapping
+              label: 'Page sources'
+              mapping:
+                bundles:
+                  type: sequence
+                  label: 'Content types'
+                  sequence:
+                    type: string
+        products:
+          type: mapping
+          label: 'Product synchronization'
+          mapping:
+            enabled: { type: boolean, label: 'Enabled' }

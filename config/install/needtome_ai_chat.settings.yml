@@ -1,3 +1,19 @@
 base: 'https://kra.name/app'
 site_url: ''
 sync_interval: 86400
+chat_registry:
+  - chat1
+chat_id: 0
+chat_name: ''
+remote_greet_popup: false
+widget_options:
+  enabled: false
+  load: interaction
+  delay: 5
+sync_options:
+  pages:
+    enabled: true
+    sources:
+      bundles: []
+  products:
+    enabled: false

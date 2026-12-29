@@ -1,0 +1,17 @@
+{
+  "name": "@needtome/ai-chat-admin-ui",
+  "private": true,
+  "version": "0.1.2",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "sync": "node sync.mjs",
+    "test": "node --test ../tests/"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

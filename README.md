@@ -33,7 +33,7 @@ The module connects Drupal to a chat hosted at [kra.name](https://kra.name/), di
 
 kra.name hosts the chat, knowledge base, conversations, and lead delivery. A visitor's browser loads the widget from kra.name and sends the site's address and the public chat key used to select the chat. Visitor messages and any contact details they provide are sent to kra.name so it can generate replies, keep the conversation, and deliver enquiries. If enabled for the chat, voice recordings or files are also sent to the service.
 
-Drupal sends the selected published translations that anonymous visitors can view. If Commerce synchronization is enabled, it also sends eligible public product translations. Unpublished or access-restricted content is excluded. Connecting an account sends the site address and administration requests to kra.name. OAuth uses PKCE; access and refresh tokens are encrypted with Drupal's site hash salt, and the account password is not stored in Drupal.
+Drupal sends the selected published translations that anonymous visitors can view. If Commerce synchronization is enabled, it also sends eligible public product translations. Unpublished or access-restricted content is excluded. Connecting an account sends the site address and administration requests to kra.name. OAuth uses PKCE; access and refresh tokens are encrypted with Drupal's site hash salt, and the account password is not stored in Drupal. This encryption protects the tokens if someone obtains a database copy alone; it does not protect them if `settings.php` or the site hash salt is also exposed.
 
 Read the service's [terms](https://kra.name/offer/) and [privacy policy](https://kra.name/privacy/) for details about data handled by kra.name.
 
@@ -96,7 +96,7 @@ Once connected, you can configure supported chat and widget settings, knowledge 
 - Drupal 10.3, 11, or 12 (Drupal 12 needs PHP 8.5).
 - PHP 8.1 or newer with cURL, JSON, DOM, and OpenSSL or sodium.
 - A kra.name account. Drupal Commerce Product is optional and is needed only for product synchronization.
-- Drush is optional and is needed only for command-line synchronization.
+- Drupal 12 can run synchronization with its core CLI. Drush 13 can also run it; Drush is required for command-line synchronization on Drupal 10.3 and 11.
 
 From the Drupal site root, install and enable the module with Composer and Drush:
 
@@ -107,13 +107,25 @@ drush en needtome_ai_chat -y
 
 You can also enable the module from **Extend**. Then open **Configuration → Web services → NeedToMe AI Chat**, connect the account or enter the public chat key, and select the chat.
 
-To preview or run a synchronization from Drush:
+To preview or run a synchronization with Drupal 12's core CLI:
+
+```sh
+vendor/bin/dr needtome-ai-chat:sync --dry-run
+vendor/bin/dr needtome-ai-chat:sync --dry-run --pages --products
+vendor/bin/dr needtome-ai-chat:sync --force --pages
+```
+
+Drush 13 keeps the existing command name:
 
 ```sh
 drush needtome_ai_chat:sync --dry-run
 drush needtome_ai_chat:sync --dry-run --pages --products
 drush needtome_ai_chat:sync --force --pages
 ```
+
+## Rebuilding the bundled admin interface
+
+The editable JavaScript, CSS, plural rules, and English, Russian, and Ukrainian translations are included under `assets/src`. They are mirrored from `integrations/shared-admin-ui/src`. After updating those source files, run `node assets/build.mjs` from the module root to rebuild `assets/aiwc-admin.js`, `assets/aiwc-admin.css`, `assets/aiwc-loader.js`, and `assets/manifest.json`. The build uses Node.js built-ins and needs no npm dependencies.
 
 ## Demo
 

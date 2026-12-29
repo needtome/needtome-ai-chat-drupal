@@ -3,6 +3,7 @@ admin:
     theme:
       assets/aiwc-admin.css: {}
   js:
+    assets/aiwc-drupal-connect.js: {}
     assets/aiwc-admin.js: { minified: true }
     assets/aiwc-mount.js: { minified: true }
   dependencies:

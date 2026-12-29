@@ -18,8 +18,10 @@ services:
       - '@queue'
       - '@entity_field.manager'
   needtome_ai_chat.http:
-    class: Drupal\needtome_ai_chat\Common\CurlHttp
-    arguments: ['drupal']
+    class: Drupal\needtome_ai_chat\DrupalHttp
+    arguments:
+      - '@http_client'
+      - '@settings'
   needtome_ai_chat.token_crypto:
     class: Drupal\needtome_ai_chat\Common\TokenCrypto
     factory: ['@needtome_ai_chat.host', 'createTokenCrypto']
@@ -80,6 +82,7 @@ services:
   Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks:
     class: Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks
     autowire: true
+  Drupal\Core\KeyValueStore\KeyValueFactoryInterface: '@keyvalue'
   needtome_ai_chat.csp_policy_event_subscriber:
     class: Drupal\needtome_ai_chat\EventSubscriber\CspPolicyEventSubscriber
     arguments: ['@Drupal\needtome_ai_chat\Hook\NeedToMeAiChatHooks']
