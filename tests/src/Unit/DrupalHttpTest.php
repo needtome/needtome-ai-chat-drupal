@@ -58,7 +58,7 @@ final class DrupalHttpTest extends UnitTestCase {
   }
 
   /**
-   * Tests that a usable CA bundle passes through.
+   * Tests that usable CA paths pass through and select a compatible handler.
    *
    * Unsafe values cannot disable TLS.
    */
@@ -67,15 +67,15 @@ final class DrupalHttpTest extends UnitTestCase {
     $this->assertNotFalse($bundle);
     try {
       $cases = [
-        [[], TRUE],
-        [['verify' => $bundle], $bundle],
-        [['verify' => sys_get_temp_dir()], sys_get_temp_dir()],
-        [['verify' => FALSE], TRUE],
-        [['verify' => ''], TRUE],
-        [['verify' => '/missing/ca-bundle.pem'], TRUE],
-        [['verify' => new \stdClass()], TRUE],
+        [[], TRUE, TRUE],
+        [['verify' => $bundle], $bundle, TRUE],
+        [['verify' => sys_get_temp_dir()], sys_get_temp_dir(), FALSE],
+        [['verify' => FALSE], TRUE, TRUE],
+        [['verify' => ''], TRUE, TRUE],
+        [['verify' => '/missing/ca-bundle.pem'], TRUE, TRUE],
+        [['verify' => new \stdClass()], TRUE, TRUE],
       ];
-      foreach ($cases as [$siteConfig, $expected]) {
+      foreach ($cases as [$siteConfig, $expected, $expectedStream]) {
         $history = [];
         $stack = HandlerStack::create(new MockHandler([new Response(200, [], 'ok')]));
         $stack->push(Middleware::history($history));
@@ -84,6 +84,7 @@ final class DrupalHttpTest extends UnitTestCase {
 
         $this->assertSame(200, $response->status);
         $this->assertSame($expected, $history[0]['options']['verify']);
+        $this->assertSame($expectedStream, $history[0]['options']['stream']);
       }
     }
     finally {

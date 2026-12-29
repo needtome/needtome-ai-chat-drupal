@@ -50,11 +50,14 @@ final class DrupalHttp implements HttpInterface {
     $siteHttpConfig = $this->settings->get('http_client_config', []);
     $siteHttpConfig = is_array($siteHttpConfig) ? $siteHttpConfig : [];
     $verify = $siteHttpConfig['verify'] ?? NULL;
+    $caPath = is_string($verify) && trim($verify) !== '' && is_dir($verify) && is_readable($verify);
     $request = [
       'allow_redirects' => FALSE,
       'http_errors' => FALSE,
-      'stream' => TRUE,
-      'verify' => is_string($verify) && trim($verify) !== '' && file_exists($verify) && is_readable($verify) ? $verify : TRUE,
+      // Older Guzzle StreamHandler versions treat CA directories as files.
+      'stream' => !$caPath,
+      'verify' => is_string($verify) && trim($verify) !== '' && file_exists($verify)
+        && is_readable($verify) ? $verify : TRUE,
       'headers' => $headers,
     ];
     foreach (['timeout', 'connect_timeout'] as $timeoutKey) {
