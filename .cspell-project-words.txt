@@ -28,3 +28,17 @@ VERIFYPEER
 WRITEFUNCTION
 ntmaa
 traduit
+Atum
+atum
+bwignore
+darkmode
+Joomla
+lpignore
+opencart
+Presta
+prestashop
+savebar
+чаты
+чатик
+Русский
+Українська

@@ -11,5 +11,8 @@
     "psr-4": {
       "Drupal\\needtome_ai_chat\\": "src/"
     }
+  },
+  "require-dev": {
+    "drush/drush": "^12 || ^13"
   }
 }

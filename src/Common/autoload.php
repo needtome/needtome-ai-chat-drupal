@@ -6,7 +6,7 @@
  */
 
 /**
- * Autoloads shared Common classes.
+ * Registers the shared Common class loader.
  *
  * @file
  */

@@ -2,3 +2,5 @@
 assets/aiwc-admin.js
 assets/aiwc-loader.js
 assets/aiwc-mount.js
+# Shared admin sources keep the shared-admin-ui ESLint style.
+assets/src/

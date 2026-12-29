@@ -1,2 +1,4 @@
 # Admin UI CSS is built from shared-admin-ui sources.
 assets/aiwc-admin.css
+# Shared admin sources keep the shared-admin-ui Stylelint style.
+assets/src/

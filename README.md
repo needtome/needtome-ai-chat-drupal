@@ -96,7 +96,7 @@ Once connected, you can configure supported chat and widget settings, knowledge 
 - Drupal 10.3, 11, or 12 (Drupal 12 needs PHP 8.5).
 - PHP 8.1 or newer with cURL, JSON, DOM, and OpenSSL or sodium.
 - A kra.name account. Drupal Commerce Product is optional and is needed only for product synchronization.
-- Drupal 12 can run synchronization with its core CLI. Drush 13 can also run it; Drush is required for command-line synchronization on Drupal 10.3 and 11.
+- Drupal 10.3 and 11 use Drush 12 or 13 for command-line synchronization. Drupal 12 provides its core CLI; Drush 13 can also run the command. Drush 15 sites use the Drupal core CLI command.
 
 From the Drupal site root, install and enable the module with Composer and Drush:
 
@@ -115,7 +115,7 @@ vendor/bin/dr needtome-ai-chat:sync --dry-run --pages --products
 vendor/bin/dr needtome-ai-chat:sync --force --pages
 ```
 
-Drush 13 keeps the existing command name:
+With Drush 12 or 13, use the existing command name:
 
 ```sh
 drush needtome_ai_chat:sync --dry-run

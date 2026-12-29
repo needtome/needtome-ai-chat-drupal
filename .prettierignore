@@ -3,3 +3,5 @@ assets/aiwc-admin.js
 assets/aiwc-admin.css
 assets/aiwc-loader.js
 assets/aiwc-mount.js
+# Shared admin sources keep the shared-admin-ui Prettier style.
+assets/src/

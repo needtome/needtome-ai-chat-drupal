@@ -4,16 +4,13 @@
  */
 
 (function (window, document) {
-  'use strict';
-
   const originalOpen = window.open;
 
   window.open = function (url, target, features) {
     let address = null;
     try {
       address = url ? new URL(String(url), window.location.href) : null;
-    }
-    catch (error) {
+    } catch (error) {
       address = null;
     }
     const root = document.querySelector('[data-aiwc-connect-token]');

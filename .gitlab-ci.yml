@@ -7,5 +7,5 @@ include:
       - "/includes/include.drupalci.workflows.yml"
 
 variables:
-  _CSPELL_IGNORE_PATHS: "assets/aiwc-admin.js,assets/aiwc-admin.css,assets/aiwc-loader.js,assets/aiwc-mount.js"
+  _CSPELL_IGNORE_PATHS: "assets/aiwc-admin.js,assets/aiwc-admin.css,assets/aiwc-loader.js,assets/aiwc-mount.js,assets/src/i18n/ru.json,assets/src/i18n/uk.json"
   _STYLELINT_EXTRA: "--allow-empty-input"

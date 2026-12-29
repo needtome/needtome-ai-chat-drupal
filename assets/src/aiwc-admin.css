@@ -24,7 +24,7 @@
   /* Layout follows the width the host gives the screen (CMS sidebars eat 250-300px), not the viewport. */
   container-type: inline-size;
 }
-/* Host stylesheets colour labels/headings directly (e.g. Joomla dark: label { color: #fff }); keep ours. */
+/* Host stylesheets color labels/headings directly (e.g. Joomla dark: label { color: #fff }); keep ours. */
 .aiwc-root label, .aiwc-root legend, .aiwc-root h1, .aiwc-root h2, .aiwc-root h3, .aiwc-root h4, .aiwc-root dt, .aiwc-root dd, .aiwc-root th, .aiwc-root td, .aiwc-root li { color: inherit; }
 .aiwc-root *, .aiwc-root *::before, .aiwc-root *::after { box-sizing: border-box; }
 /* Hosts set content-box on form controls (Drupal Claro: input[type="color"], textarea), and <details> content sits in a
