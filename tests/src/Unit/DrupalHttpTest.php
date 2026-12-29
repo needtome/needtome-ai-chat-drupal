@@ -9,6 +9,8 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
+use GuzzleHttp\Promise\FulfilledPromise;
+use GuzzleHttp\Psr7\DroppingStream;
 use GuzzleHttp\Psr7\Response;
 
 /**
@@ -85,10 +87,40 @@ final class DrupalHttpTest extends UnitTestCase {
         $this->assertSame(200, $response->status);
         $this->assertSame($expected, $history[0]['options']['verify']);
         $this->assertSame($expectedStream, $history[0]['options']['stream']);
+        if ($expectedStream) {
+          $this->assertArrayNotHasKey('sink', $history[0]['options']);
+        }
+        else {
+          $this->assertInstanceOf(DroppingStream::class, $history[0]['options']['sink']);
+        }
       }
     }
     finally {
       unlink($bundle);
+    }
+  }
+
+  /**
+   * Tests that CA directory downloads stop after the limit plus one byte.
+   */
+  public function testCaDirectoryUsesBoundedSink(): void {
+    foreach ([8388608, 8388609, 8488608] as $size) {
+      $optionsSeen = [];
+      $stack = HandlerStack::create(function ($request, array $options) use (&$optionsSeen, $size) {
+        $optionsSeen[] = $options;
+        $sink = $options['sink'];
+        $sink->write(str_repeat('x', $size));
+        $sink->rewind();
+        return new FulfilledPromise(new Response(200, [], $sink));
+      });
+      $settings = new Settings(['http_client_config' => ['verify' => sys_get_temp_dir()]]);
+      $response = (new DrupalHttp(new Client(['handler' => $stack]), $settings))->send('GET', 'https://api.example.test/chat');
+
+      $this->assertInstanceOf(DroppingStream::class, $optionsSeen[0]['sink']);
+      $this->assertFalse($optionsSeen[0]['stream']);
+      $this->assertSame(min($size, 8388609), $optionsSeen[0]['sink']->getSize());
+      $this->assertSame($size === 8388608 ? 200 : 0, $response->status);
+      $this->assertSame($size === 8388608 ? 8388608 : 0, strlen($response->body));
     }
   }
 
@@ -114,6 +146,7 @@ final class DrupalHttpTest extends UnitTestCase {
     $this->assertFalse($history[0]['options']['allow_redirects']);
     $this->assertFalse($history[0]['options']['http_errors']);
     $this->assertTrue($history[0]['options']['stream']);
+    $this->assertArrayNotHasKey('sink', $history[0]['options']);
   }
 
   /**

@@ -6,6 +6,8 @@ use Drupal\Core\Site\Settings;
 use Drupal\needtome_ai_chat\Common\HttpInterface;
 use Drupal\needtome_ai_chat\Common\HttpResponse;
 use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Psr7\DroppingStream;
+use GuzzleHttp\Psr7\Utils;
 
 /**
  * Sends bounded requests through Drupal's configured HTTP client.
@@ -54,7 +56,10 @@ final class DrupalHttp implements HttpInterface {
     $request = [
       'allow_redirects' => FALSE,
       'http_errors' => FALSE,
-      // Older Guzzle StreamHandler versions treat CA directories as files.
+      // cURL accepts CA directories; older StreamHandler versions treat them as
+      // files.
+      // Without cURL or with an explicitly selected older StreamHandler, CA
+      // directories are unsupported by Drupal's configured HTTP client too.
       'stream' => !$caPath,
       'verify' => is_string($verify) && trim($verify) !== '' && file_exists($verify)
         && is_readable($verify) ? $verify : TRUE,
@@ -66,6 +71,18 @@ final class DrupalHttp implements HttpInterface {
       if (!$siteValueIsValid && isset($options[$timeoutKey])) {
         $request[$timeoutKey] = max(1, (int) $options[$timeoutKey]);
       }
+    }
+
+    if ($caPath) {
+      $sink = fopen('php://temp', 'w+b');
+      if ($sink === FALSE) {
+        return new HttpResponse(0, '', []);
+      }
+      // Keep one extra byte so an oversized response can be rejected.
+      $request['sink'] = new DroppingStream(
+        Utils::streamFor($sink),
+        self::MAX_RESPONSE_BYTES + 1,
+      );
     }
 
     if (isset($options['multipart']) && is_array($options['multipart'])) {
